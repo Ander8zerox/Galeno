@@ -647,7 +647,7 @@ Verificado contra la documentación oficial (developers.siigo.com, página "Crea
 ### Qué dice la API de Siigo
 
 - **Autenticación:** `username` y `access_key` del usuario API del consultorio (Siigo Nube → Configuración → API).
-  El token se reutiliza hasta que vence; la vigencia de 24 h no está en la documentación oficial (confirmarla).
+  El token dura 24 h (confirmado por Siigo): se guarda cifrado y se renueva al vencer o ante un 401.
 - **`Partner-Id`** en todas las llamadas: 3 a 100 caracteres alfanuméricos, sin espacios, **el mismo para todos los
   consultorios** (`Galenum`). Siigo bloquea a quien envíe valores falsos.
 - **Límites:** 100 llamadas por minuto por empresa (10 en la empresa de pruebas). Crear una factura puede tardar:
@@ -673,9 +673,15 @@ Verificado contra la documentación oficial (developers.siigo.com, página "Crea
   SS-SinAporte (particular o EPS); con aportes facturados aparte es SS-CUFE; la factura del copago al paciente es
   SS-Recaudo.
 - **El código REPS no va en la API:** se configura en el comprobante de salud dentro de Siigo Nube. `advance_payment`
-  es anticipo, no copago.
+  (la documentación lo llama "anticipo o copago") resta del total; para salud los aportes van en los campos de
+  `healthcare_company`.
 - **Respuesta:** `id` (UUID), `name` (por ejemplo FV-2-22), `stamp.cufe` y `stamp.status` (Draft, Accepted,
   Rejected; una rechazada se corrige en Siigo Nube). El XML sale de `GET /v1/invoices/{id}/xml` en base64.
+- **El timbrado no es inmediato** (confirmado por Siigo): al crearla, la factura queda en proceso ante la DIAN y el
+  CUFE se obtiene después consultando `GET /v1/invoices/{id}` (`stamp.status`, `stamp.cufe`, `stamp.errors`). La
+  documentación solo lista Draft, Accepted y Rejected; cualquier otro valor se trata como "en proceso".
+- **PDF:** `GET /v1/invoices/{id}/pdf` devuelve JSON con `id`, `cufe` y `base64` (el PDF). La documentación no dice si
+  exige la factura aceptada; Galenum lo ofrece solo con la factura aceptada.
 
 ### Propuesta
 
@@ -695,17 +701,28 @@ Verificado contra la documentación oficial (developers.siigo.com, página "Crea
 ### Cómo se envía
 
 - **En segundo plano:** CloudFront corta a los 30 s y Siigo puede tardar hasta 120 s. Galenum guarda la factura como
-  "Enviando", la manda en un proceso aparte y la pantalla consulta el estado (Enviando, Aceptada, Rechazada, Error).
+  "Enviando", la manda en un proceso aparte y la pantalla consulta el estado (Enviando, En la DIAN, Aceptada,
+  Rechazada, Error).
+- **Consulta del CUFE:** una tarea programada consulta `GET /v1/invoices/{id}` de las facturas "En la DIAN" (cada
+  minuto los primeros 10 minutos, luego cada 15 minutos hasta 48 h) sin pasar del límite de llamadas por minuto, y al
+  quedar Accepted guarda el CUFE, el XML y el PDF.
 - **`Idempotency-Key`** = id de la factura en Galenum: un doble clic o un reintento no crea dos facturas.
 - Tabla `rips_facturas`: consultorio, atención o lote, id y número de Siigo, CUFE, estado DIAN, errores, XML.
 - La factura aceptada queda inmutable; las correcciones van por nota crédito (fuera de esta fase).
 
-### Por confirmar con Siigo (soporteapi@siigo.com)
+### Respuesta de Siigo (soporteapi@siigo.com, 30 de noviembre de 2026)
 
-- Qué plan de Siigo Nube incluye la API para el sector salud.
-- Vigencia del token y si el timbrado ante la DIAN es inmediato o queda en proceso.
-- Cómo se referencia el CUFE de la factura del copago (SS-Recaudo) en una factura SS-CUFE.
-- Endpoint del PDF de la factura.
+- **Planes con API:** Premium, Emprendedor e Independiente. El consultorio necesita uno de ellos; al conectar,
+  Galenum lo advierte si la autenticación falla por el plan.
+- **Token:** 24 h.
+- **Timbrado:** queda en proceso; el CUFE se consulta después con el id (ver "Consulta del CUFE").
+- **PDF:** `GET /v1/invoices/{id}/pdf`.
+- **Copago en SS-CUFE:** Siigo remitió a la sección `healthcare_company`. Esa sección no tiene ningún campo para el
+  CUFE de la factura del copago (SS-Recaudo): en SS-CUFE solo se envían los valores (`copayment`, `coinsurance`,
+  `cost_sharing`, `recovery_charge`, al menos uno), y la SS-Recaudo solo lleva `operation_type`. La lectura es que
+  no se referencia el CUFE por la API. Se comprueba en la empresa de pruebas (que la DIAN acepte la SS-CUFE así)
+  antes de construir SS-CUFE y SS-Recaudo. No bloquea: la factura particular y la de EPS sin aportes son
+  SS-SinAporte.
 
 ### Antes de construir
 
