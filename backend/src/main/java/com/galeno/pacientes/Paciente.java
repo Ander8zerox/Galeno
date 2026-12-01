@@ -54,6 +54,10 @@ public class Paciente {
     @Column(length = 190)
     private String email;
 
+    /** Del domicilio (Res. 1995 de 1999: datos de identificación). La usa también la factura electrónica. */
+    @Column(length = 256)
+    private String direccion;
+
     @Column(length = 2000)
     private String alergias;
 
@@ -441,6 +445,40 @@ public class Paciente {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getDireccion() {
+        return direccion;
+    }
+
+    void actualizarDireccion(String direccion) {
+        this.direccion = direccion;
+        this.actualizadoEn = Instant.now();
+    }
+
+    /**
+     * Llena la dirección, el teléfono y el correo que estén vacíos; nunca reemplaza uno existente.
+     *
+     * @return los campos que llenó
+     */
+    java.util.List<String> completarContacto(String direccion, String telefono, String email) {
+        java.util.List<String> llenos = new java.util.ArrayList<>();
+        if (this.direccion == null && direccion != null) {
+            this.direccion = direccion;
+            llenos.add("dirección");
+        }
+        if (this.telefono == null && telefono != null) {
+            this.telefono = telefono;
+            llenos.add("teléfono");
+        }
+        if (this.email == null && email != null) {
+            this.email = email;
+            llenos.add("correo");
+        }
+        if (!llenos.isEmpty()) {
+            this.actualizadoEn = Instant.now();
+        }
+        return llenos;
     }
 
     public String getAlergias() {

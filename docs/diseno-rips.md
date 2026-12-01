@@ -724,7 +724,93 @@ Verificado contra la documentación oficial (developers.siigo.com, página "Crea
   antes de construir SS-CUFE y SS-Recaudo. No bloquea: la factura particular y la de EPS sin aportes son
   SS-SinAporte.
 
-### Antes de construir
+### Cómo se construye sin la empresa de pruebas
 
-Una **empresa de pruebas de Siigo** de un consultorio real, con la factura electrónica, el sector salud y la API
-activos, y su usuario API.
+Contra la documentación oficial y un **Siigo simulado** (`facturacion.SiigoSimulado`, solo con el perfil local, en
+`/api/v1/dev/siigo`), con la forma de respuesta de la documentación. Mientras ningún consultorio guarde credenciales,
+nada llama a Siigo en producción. Antes de ofrecerlo a los clientes: probarlo con una **empresa de pruebas de Siigo**
+de un consultorio real (factura electrónica, sector salud y API activos) y corregir lo que difiera.
+
+### Cómo quedó la entrega 1: la conexión (30 de noviembre de 2026)
+
+- **RIPS > Factura electrónica** (quien gestiona RIPS, con el módulo activo): usuario y clave de la API. Siigo los
+  verifica (`POST /auth`) antes de guardarlos; una clave rechazada no se guarda.
+- Tabla `siigo_conexiones` (V45), una por consultorio. La clave y el token van cifrados con AES-256-GCM y la clave
+  `APP_CIFRADO_CLAVE` (`shared.security.CifradoSecretos`), con el id del consultorio como dato autenticado: copiados
+  a otra fila no se descifran. Nunca salen en respuestas ni en logs.
+- El token (24 h) se guarda y se reutiliza; se renueva al vencer (un minuto antes) o si Siigo responde 401, y la
+  llamada se reintenta una vez.
+- De la cuenta de Siigo se traen los tipos de factura de venta (`GET /v1/document-types?type=FV`), los usuarios que
+  hacen de vendedor (`GET /v1/users`, todas las páginas) y las formas de pago (`GET /v1/payment-types?document_type=FV`).
+  Solo se aceptan activos, y el tipo de factura debe ser electrónico (`electronic_type` distinto de `NoElectronic`).
+  Con otro usuario de API se eligen de nuevo.
+- La cuenta queda "Lista para facturar" con credenciales verificadas y tipo de factura, vendedor y forma de pago.
+- Errores de Siigo en español: credenciales (400), permisos o plan (400), límite por minuto (429), Siigo caído o
+  sin respuesta (502). Espera hasta 120 s (`app.siigo.timeout`) sin retener una conexión a la base.
+- `Partner-Id: Galenum` en todas las llamadas (`app.siigo.partner-id`).
+- Pendiente de comprobar con la empresa real: el formato exacto del encabezado `Authorization` (la documentación
+  muestra `<token>`; se envía `Bearer <token>`, el `token_type` que devuelve `/auth`) y el error de `/auth` con
+  credenciales malas (se trata 400 o 401 como credenciales rechazadas).
+
+### Cómo quedó la entrega 2: factura particular desde la atención (30 de noviembre de 2026)
+
+- **En la atención firmada**, tarjeta "Factura electrónica" para quien recibe o factura (RIPS_PACIENTE), si la cuenta
+  de Siigo está lista. Se puede facturar si el pagador de la atención es **Particular** (sin pagador no se supone
+  particular: un paciente de EPS quedaría facturado a él), hay procedimientos con valor y no tiene otra factura
+  vigente. Las de EPS y convenios se facturarán desde el lote de RIPS (entrega 3).
+- **El formulario** muestra los procedimientos y el total, y el cliente: por defecto el paciente, con la dirección,
+  el teléfono y el correo de su ficha (la ficha tiene dirección desde V47) y el municipio de sus datos RIPS; lo que
+  falte, de su última factura. Si la última fue a nombre de otra persona, se sugiere esa persona. Al emitir a nombre
+  del paciente, la dirección, el teléfono y el correo escritos llenan los que su ficha tenía vacíos (nunca
+  reemplazan uno existente; un teléfono o correo con otro formato que el de la ficha no se guarda). Se puede facturar a nombre de otra persona (el responsable,
+  cuando el documento del paciente no lo recibe Siigo: MS, AS, CN, NV, SI, CD). La dirección y el municipio son
+  obligatorios (Siigo los exige para crear el cliente). Opción de que Siigo envíe la factura al correo.
+- **Lo que se envía** (`ArmadorFacturaSiigo`): `POST /v1/invoices` con el comprobante, el vendedor y la forma de pago
+  elegidos, fecha de hoy (la electrónica no admite fecha anterior), el cliente creado en la misma llamada
+  (`person_type` Person, `id_type` según el documento: CC 13, TI 12, RC 11, CE 22, PA 41, PE 47, PT 48, SC 89,
+  DE 42; ciudad = código DANE), un ítem por procedimiento (CUPS, descripción, cantidad, valor) y `healthcare_company`
+  SS-SinAporte con período = fecha de la atención, modalidad 04 (evento), cobertura 15 y motivo sin contrato 07.
+- **Los CUPS como servicios**: antes de la factura, los códigos que no existan en Siigo (`GET /v1/products?code=`) se
+  crean (`POST /v1/products`) como servicio excluido de IVA, sin inventario, en el **grupo de inventario** elegido en
+  la conexión (nuevo campo de la configuración: Siigo lo exige para crear productos).
+- **Tabla `facturas_electronicas`** (V46): estado, total, cliente e ítems enviados (JSON), número, CUFE, error,
+  intento y llamadas. Estados: Enviando → En la DIAN → Aceptada o Rechazada; Error si Siigo no la creó.
+- **Envío en segundo plano** (`EnvioFacturas`, cada 5 s): toma las pendientes con `for update skip locked` y las
+  aparta 5 minutos (dos instancias no toman la misma; si una se cae, se retoman). `Idempotency-Key` = id de la
+  factura + intento: un reenvío por falta de respuesta no duplica. Sin respuesta, Siigo caído o límite por minuto:
+  reintenta a 1, 2, 5, 10, 30 minutos, 1, 2 y 4 horas, y luego queda en Error. Si Siigo rechaza los datos (4xx),
+  queda en Error con su mensaje; "Reintentar" la vuelve a la cola con un intento (y una llave) nuevo.
+- **Consulta del CUFE**: `GET /v1/invoices/{id}` cada minuto los primeros 10 y luego cada 15, hasta 48 horas; después
+  queda "En la DIAN" con el aviso de revisarla en Siigo Nube. Rechazada: se corrige y reenvía desde Siigo Nube.
+- **PDF**: `GET /api/v1/rips/facturas/{id}/pdf`, solo con la factura aceptada (lo trae de Siigo en el momento).
+- La pantalla consulta el estado cada 3 s mientras la factura está en curso, también en segundo plano.
+- Pendiente de comprobar con la empresa real: que Siigo cree el cliente desde la factura sin `fiscal_responsibilities`
+  (para persona natural toma R-99-PN), el valor real de `stamp.status` mientras la DIAN responde (aquí todo lo que
+  no sea Accepted o Rejected es "en proceso"), la forma de `stamp.errors` y si `items.description` respeta la
+  descripción enviada (depende de la configuración de Siigo Nube).
+
+### Cómo quedó la entrega 3: factura del lote de RIPS a la EPS (30 de noviembre de 2026)
+
+- **En el lote en borrador**, bajo el número de factura, "Factura electrónica en Siigo" con el botón "Emitir en Siigo"
+  (quien gestiona RIPS). Muestra los servicios agrupados por CUPS y valor, el total, el NIT del pagador, el plan y el
+  contrato antes de emitir.
+- **Una factura por lote**, a nombre del pagador por su NIT (sin dígito de verificación). La EPS o el convenio **debe
+  existir como cliente en Siigo Nube** (sin dirección no se puede crear desde la factura); si no, Siigo responde con
+  error y queda en "No se emitió" con su mensaje.
+- **SS-SinAporte por evento**: período = el del lote; modalidad 04; plan = la cobertura del pagador (02 a 15 iguales
+  en RIPS y en Siigo; la 01, UPC, va como 16 si todos los pacientes son del contributivo, tipo de usuario 01 a 03, o
+  17 si todos son del subsidiado, 04); contrato = el CUCON; sin CUCON, la póliza si hay y el motivo de factura sin
+  contrato del pagador.
+- **Al aceptarse**, Galenum trae el XML de Siigo (`GET /v1/invoices/{id}/xml`) y lo carga en el lote, y el número del
+  XML (sin guion, como el de la DIAN) queda como el número de factura del RIPS: el lote queda listo para generar. Si
+  no se puede (Siigo no responde, el lote ya no está en borrador), la factura sigue aceptada con el aviso y el botón
+  "Traer el XML" lo reintenta.
+- **No se emite** (y se dice por qué) si: el lote ya tiene factura vigente o un XML cargado; ya se generó; es RIPS
+  sin factura o del particular (esas se facturan una por una desde la atención); el pagador no tiene NIT, cobertura,
+  o contrato ni motivo sin contrato; la modalidad no es 04 (en capitación, PGP o paquete el valor es el del contrato,
+  no el de los servicios); tiene copagos o cuotas moderadoras (SS-CUFE, pendiente); mezcla regímenes con cobertura
+  01; alguna atención ya tiene factura propia; algún servicio no tiene valor. En esos casos se sigue como antes:
+  factura por fuera y se carga el XML a mano.
+- Tabla `facturas_electronicas` (V48): `lote_id`; atención y paciente opcionales.
+- El Siigo simulado devuelve un XML mínimo con NIT 900000000 (no conoce el del consultorio): en local, el lote avisa
+  que el NIT de la factura no coincide. Con Siigo real el XML trae el NIT del consultorio.

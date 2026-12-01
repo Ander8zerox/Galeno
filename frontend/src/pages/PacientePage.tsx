@@ -44,7 +44,7 @@ export function PacientePage() {
           <h1>{p.nombres} {p.apellidos}</h1>
           {p.datosIncompletos && <span className="badge badge-warn">Datos incompletos: importado de otro sistema sin nombre</span>}
           <p className="muted">{p.tipoDocumento} {p.numeroDocumento} · {p.edad} años · {p.sexo === "F" ? "Femenino" : p.sexo === "M" ? "Masculino" : "Indeterminado"}</p>
-          {(p.telefono || p.email) && <p className="muted small">{[p.telefono, p.email].filter(Boolean).join(" · ")}</p>}
+          {(p.telefono || p.email || p.direccion) && <p className="muted small">{[p.telefono, p.email, p.direccion].filter(Boolean).join(" · ")}</p>}
         </div>
         <div className="patient-flags">
           <button className={p.datosIncompletos ? "btn" : "btn btn-secondary"} onClick={() => setEditando((v) => !v)}>

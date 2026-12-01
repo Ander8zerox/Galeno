@@ -9,6 +9,11 @@ app:
       secret: solo-desarrollo-local-cambiar-en-produccion-0123456789
   mfa:
     clave: solo-desarrollo-local-clave-mfa-0123456789
+  cifrado:
+    clave: solo-desarrollo-local-clave-cifrado-0123456789
+  siigo:
+    url: http://localhost:${server.port:8090}/api/v1/dev/siigo # el Siigo simulado (facturacion.SiigoSimulado)
+    timeout: 10s
   seed:
     email: medico@demo.local
     password: Demo-Galeno-2026

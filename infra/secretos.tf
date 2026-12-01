@@ -67,6 +67,22 @@ resource "aws_ssm_parameter" "mfa" {
   value_wo_version = 1
 }
 
+# Cifra las credenciales de servicios externos de cada consultorio (la clave de la API de Siigo, en
+# shared.security.CifradoSecretos). Como la de MFA, NO se rota: con otra clave cada consultorio tendría que escribir de
+# nuevo sus credenciales. Es otra clave para que rotar una no afecte lo cifrado con la otra. Sin este parámetro la API
+# arranca igual, pero no deja conectar Siigo.
+ephemeral "random_password" "cifrado" {
+  length  = 64
+  special = false
+}
+
+resource "aws_ssm_parameter" "cifrado" {
+  name             = "/galeno/prod/APP_CIFRADO_CLAVE"
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.cifrado.result
+  value_wo_version = 1
+}
+
 # Este sí queda en el estado: CloudFront lo necesita en claro para agregarlo como encabezado de origen.
 # Para rotarlo sin cortar el servicio, ver "3a" en docs/aws-capa-1.md.
 resource "random_password" "origen" {

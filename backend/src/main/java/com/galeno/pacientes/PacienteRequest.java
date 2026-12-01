@@ -45,7 +45,9 @@ public record PacienteRequest(
          * registra la autorización si aún no estaba (la ya registrada no cambia).
          */
         Boolean autorizaDatos,
-        @Pattern(regexp = "ESCRITA|VERBAL|DIGITAL", message = "Medio de autorización no válido") String medioAutorizacion) {
+        @Pattern(regexp = "ESCRITA|VERBAL|DIGITAL", message = "Medio de autorización no válido") String medioAutorizacion,
+        /** Del domicilio; opcional. */
+        @Size(max = 256) String direccion) {
 
     /** El correo que se guarda: ninguno si el paciente no tiene. */
     public String emailAGuardar() {

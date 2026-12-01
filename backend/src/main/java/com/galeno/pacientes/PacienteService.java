@@ -235,6 +235,20 @@ public class PacienteService {
                 .map(p -> new DestinatarioCitas(p.getEmail().strip(), p.isDatosIncompletos() ? null : p.getNombres()));
     }
 
+    /**
+     * Llena los datos de contacto vacíos de la ficha (lo escrito al facturar a nombre del paciente). Nunca reemplaza un
+     * dato existente; un teléfono o un correo que no cumplen el formato de la ficha no se guardan.
+     *
+     * @return los campos que llenó (para el registro)
+     */
+    @Transactional
+    public java.util.List<String> completarContacto(UUID id, String direccion, String telefono, String email) {
+        Paciente p = get(id);
+        String tel = telefono != null && telefono.matches(Telefonos.PATRON) ? Telefonos.normalizar(telefono) : null;
+        String correo = email != null && Correos.valido(email.strip()) ? email.strip() : null;
+        return p.completarContacto(texto(direccion), tel, correo);
+    }
+
     /** @param nombres null si el paciente se importó sin nombre */
     public record DestinatarioCitas(String email, String nombres) {
     }
@@ -242,6 +256,7 @@ public class PacienteService {
     private static void apply(Paciente p, PacienteRequest r, boolean datosClinicos) {
         p.actualizarDemograficos(r.nombres(), r.apellidos(), r.fechaNacimiento(), r.sexo(), Telefonos.normalizar(r.telefono()),
                 r.emailAGuardar());
+        p.actualizarDireccion(texto(r.direccion()));
         // Se guarda aunque ya sea mayor: queda como contacto. Un menor no se puede guardar sin él (PacienteRequest).
         p.actualizarResponsable(texto(r.responsableNombre()), texto(r.responsableParentesco()),
                 texto(r.responsableTipoDocumento()), texto(r.responsableNumeroDocumento()),

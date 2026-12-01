@@ -3,7 +3,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { textoAlergias, useClinicos } from "../features/pacientes/AntecedentesPaciente";
 import { errorNombre } from "../features/pacientes/PacienteForm";
-import { api, expectOk, unwrap, type Schemas } from "../api/client";
+import { api, ApiError, expectOk, unwrap, type Schemas } from "../api/client";
+
+/** Nombre legible de un campo que rechazó la API: los signos vitales con su etiqueta; el resto, "fechaInicio" → "fecha inicio". */
+const CAMPOS: Record<string, string> = {
+  taSistolica: "TA sistólica", taDiastolica: "TA diastólica", frecuenciaCardiaca: "Frecuencia cardiaca",
+  frecuenciaRespiratoria: "Frecuencia respiratoria", temperatura: "Temperatura", saturacionO2: "Saturación O₂",
+  pesoKg: "Peso", tallaCm: "Talla",
+};
+const nombreCampo = (campo: string) => {
+  const ultimo = campo.split(".").pop()!.replace(/\[\d+\]/g, "");
+  return CAMPOS[ultimo] ?? ultimo.replace(/([a-z])([A-Z0-9])/g, "$1 $2").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+};
 import { useAuth } from "../auth/AuthContext";
 import { ApoyoDiagnostico } from "../features/apoyo/ApoyoDiagnostico";
 import { RedactorFormula } from "../features/formulacion/RedactorFormula";
@@ -14,6 +25,7 @@ import { FormatosAtencion, type Diligenciado } from "../features/formatos/Format
 import { FormatoLectura } from "../features/formatos/FormatoLectura";
 import { textoFormatos, type Definicion, type Respuestas } from "../features/formatos/motor";
 import { CobroAtencion } from "../features/rips/CobroAtencion";
+import { FacturaAtencion } from "../features/rips/FacturaAtencion";
 import { ProcedimientosEditor, ProcedimientosLectura, type ProcedimientoForm } from "../features/rips/ProcedimientosEditor";
 import { useModuloActivo } from "../features/rips/modulos";
 import { PlanEnAtencion, usePlanDelPaciente } from "../features/tratamiento/PlanEnAtencion";
@@ -299,7 +311,14 @@ function EditorAtencion({ atencion, paciente }: { atencion: Atencion; paciente?:
 
       {rips && <CobroAtencion atencionId={atencion.id!} editable />}
 
-      {error && <p className="alert alert-error">{error.message}</p>}
+      {error && (
+        <div className="alert alert-error">
+          {error.message}
+          {error instanceof ApiError && Object.keys(error.errores).length > 0 && (
+            <ul>{Object.entries(error.errores).map(([campo, msg]) => <li key={campo}>{nombreCampo(campo)}: {msg}</li>)}</ul>
+          )}
+        </div>
+      )}
       <div className="card row between acciones-atencion">
         <div className="row">
           <button className="btn btn-secondary" disabled={!sucio || guardar.isPending} onClick={() => guardar.mutate()}>Guardar borrador</button>
@@ -436,6 +455,7 @@ function LecturaAtencion({ atencion: a }: { atencion: Atencion }) {
       </div>
 
       {rips && a.origen !== "IMPORTADA" && <CobroAtencion atencionId={a.id!} editable={puede("HISTORIA_REGISTRAR")} />}
+      {rips && a.estado === "FIRMADA" && a.origen !== "IMPORTADA" && puede("RIPS_PACIENTE") && <FacturaAtencion atencionId={a.id!} />}
 
       <DocumentosAtencion atencion={a} editable={false} />
 

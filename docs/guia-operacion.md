@@ -247,6 +247,11 @@ guardar bien tus códigos.
 **La clave `APP_MFA_CLAVE` (SSM) no se rota.** Cifra los secretos de las apps; si cambia, ninguno se puede descifrar
 y todas las cuentas tendrían que configurarla de nuevo (habría que restablecerlas una por una).
 
+**La clave `APP_CIFRADO_CLAVE` (SSM) tampoco se rota.** Cifra las credenciales de Siigo de cada consultorio; si
+cambia, cada uno tendría que escribirlas de nuevo en RIPS > Factura electrónica. Sin ella la API arranca, pero la
+pantalla avisa que no se pueden guardar credenciales. La crea Terraform (`aws_ssm_parameter.cifrado`) y la API la lee
+en el siguiente despliegue.
+
 ---
 
 ## 4. Rutas de acceso

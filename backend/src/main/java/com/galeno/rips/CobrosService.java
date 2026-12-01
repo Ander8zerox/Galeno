@@ -259,6 +259,11 @@ public class CobrosService {
                              boolean exigeAutorizacion, String numeroAutorizacion, String conceptoRecaudo,
                              BigDecimal valorPagoModerador, String facturaPagoModerador, String registroSiras,
                              boolean pideSiras) {
+
+        /** Lo paga el paciente (la factura particular, no la del lote de RIPS). */
+        public boolean particular() {
+            return pagadorTipo == Pagador.Tipo.PARTICULAR;
+        }
     }
 
     public record CobroCita(UUID citaId, CobroVista cobro) {

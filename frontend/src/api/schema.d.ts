@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/siigo/preferencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["preferenciasSiigo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/siigo/credenciales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["credencialesSiigo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/profesionales/{usuarioId}": {
         parameters: {
             query?: never;
@@ -724,6 +756,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/siigo/prueba": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["probarSiigo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/pagadores": {
         parameters: {
             query?: never;
@@ -804,6 +852,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/lotes/{loteId}/factura-electronica": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previaFacturaLote"];
+        put?: never;
+        post: operations["emitirFacturaLote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/lotes/{loteId}/factura-electronica/{facturaId}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["traerXmlFacturaLote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/lotes/{id}/xml": {
         parameters: {
             query?: never;
@@ -862,6 +942,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["anular_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/facturas/{id}/reintento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reintentarFactura"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/facturas/atenciones/{atencionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previaFactura"];
+        put?: never;
+        post: operations["emitirFactura"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1972,6 +2084,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/siigo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["conexionSiigo"];
+        put?: never;
+        post?: never;
+        delete: operations["desconectarSiigo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/siigo/catalogos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalogosSiigo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/referencias/{tabla}": {
         parameters: {
             query?: never;
@@ -2108,6 +2252,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["descargar_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/facturas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["verFactura"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/facturas/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pdfFactura"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2948,6 +3124,38 @@ export interface components {
             valorUnitario?: number;
             descuento?: number;
         };
+        PreferenciasSiigo: {
+            /** Format: int64 */
+            comprobanteId: number;
+            /** Format: int64 */
+            vendedorId: number;
+            /** Format: int64 */
+            formaPagoId: number;
+            /** Format: int64 */
+            grupoInventarioId: number;
+        };
+        ConexionSiigo: {
+            conectada?: boolean;
+            cifradoDisponible?: boolean;
+            usuario?: string;
+            /** Format: date-time */
+            verificadaEn?: string;
+            ultimoError?: string;
+            comprobante?: components["schemas"]["Elegido"];
+            vendedor?: components["schemas"]["Elegido"];
+            formaPago?: components["schemas"]["Elegido"];
+            grupoInventario?: components["schemas"]["Elegido"];
+            lista?: boolean;
+        };
+        Elegido: {
+            /** Format: int64 */
+            id?: number;
+            nombre?: string;
+        };
+        CredencialesSiigo: {
+            usuario: string;
+            clave: string;
+        };
         DocumentoProfesional: {
             tipoDocumento: string;
             numeroDocumento: string;
@@ -3420,6 +3628,7 @@ export interface components {
             discapacidad?: boolean;
             autorizaDatos?: boolean;
             medioAutorizacion?: string;
+            direccion?: string;
         };
         AutorizacionDatos: {
             /** Format: date-time */
@@ -3441,6 +3650,7 @@ export interface components {
             sexo?: string;
             telefono?: string;
             email?: string;
+            direccion?: string;
             alergias?: string;
             antecedentes?: string;
             datosIncompletos?: boolean;
@@ -4004,6 +4214,37 @@ export interface components {
             hasta: string;
             sinFactura?: boolean;
         };
+        ClienteFactura: {
+            tipoDocumento?: string;
+            numeroDocumento?: string;
+            nombres?: string;
+            apellidos?: string;
+            direccion?: string;
+            municipio?: string;
+            correo?: string;
+            telefono?: string;
+        };
+        FacturaVista: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            atencionId?: string;
+            /** Format: uuid */
+            loteId?: string;
+            /** @enum {string} */
+            estado?: "ENVIANDO" | "EN_DIAN" | "ACEPTADA" | "RECHAZADA" | "ERROR";
+            total?: number;
+            numero?: string;
+            cufe?: string;
+            error?: string;
+            /** Format: date-time */
+            creadaEn?: string;
+            /** Format: date-time */
+            enviadaEn?: string;
+            /** Format: date-time */
+            aceptadaEn?: string;
+            cliente?: components["schemas"]["ClienteFactura"];
+        };
         NuevaNotaRips: {
             /** @enum {string} */
             tipo: "NC" | "ND" | "NA";
@@ -4013,6 +4254,20 @@ export interface components {
         };
         Anulacion: {
             motivo: string;
+        };
+        DatosCliente: {
+            tipoDocumento: string;
+            numeroDocumento: string;
+            nombres: string;
+            apellidos?: string;
+            direccion: string;
+            municipio: string;
+            correo?: string;
+            telefono?: string;
+        };
+        EmitirFactura: {
+            cliente: components["schemas"]["DatosCliente"];
+            enviarCorreo?: boolean;
         };
         SolicitudRegistro: {
             consultorioNombre: string;
@@ -4519,6 +4774,32 @@ export interface components {
             /** Format: int64 */
             precioConDescuento?: number;
         };
+        CatalogosSiigo: {
+            comprobantes?: components["schemas"]["ComprobanteSiigo"][];
+            vendedores?: components["schemas"]["VendedorSiigo"][];
+            formasPago?: components["schemas"]["FormaPagoSiigo"][];
+            gruposInventario?: components["schemas"]["Elegido"][];
+        };
+        ComprobanteSiigo: {
+            /** Format: int64 */
+            id?: number;
+            codigo?: string;
+            nombre?: string;
+            prefijo?: string;
+            electronico?: boolean;
+        };
+        FormaPagoSiigo: {
+            /** Format: int64 */
+            id?: number;
+            nombre?: string;
+            tipo?: string;
+        };
+        VendedorSiigo: {
+            /** Format: int64 */
+            id?: number;
+            nombre?: string;
+            correo?: string;
+        };
         ReferenciaVista: {
             codigo?: string;
             nombre?: string;
@@ -4557,6 +4838,30 @@ export interface components {
             /** Format: date-time */
             anuladoEn?: string;
         };
+        ItemPrevia: {
+            codigoCups?: string;
+            descripcion?: string;
+            /** Format: int32 */
+            cantidad?: number;
+            valorUnitario?: number;
+            total?: number;
+        };
+        PreviaLote: {
+            puedeEmitir?: boolean;
+            motivo?: string;
+            conexionLista?: boolean;
+            pagadorNombre?: string;
+            pagadorNit?: string;
+            /** Format: date */
+            desde?: string;
+            /** Format: date */
+            hasta?: string;
+            plan?: string;
+            contrato?: string;
+            items?: components["schemas"]["ItemPrevia"][];
+            total?: number;
+            facturas?: components["schemas"]["FacturaVista"][];
+        };
         ServicioVista: {
             clave?: string;
             lista?: string;
@@ -4588,6 +4893,19 @@ export interface components {
             generadoEn?: string;
             /** Format: date-time */
             anuladoEn?: string;
+        };
+        PreviaFactura: {
+            puedeEmitir?: boolean;
+            motivo?: string;
+            conexionLista?: boolean;
+            /** Format: uuid */
+            pacienteId?: string;
+            /** Format: date */
+            fechaAtencion?: string;
+            items?: components["schemas"]["ItemPrevia"][];
+            total?: number;
+            cliente?: components["schemas"]["ClienteFactura"];
+            facturas?: components["schemas"]["FacturaVista"][];
         };
         CobroCita: {
             /** Format: uuid */
@@ -4790,31 +5108,31 @@ export interface components {
             finalizadoEn?: string;
         };
         JsonNode: {
+            number?: boolean;
+            floatingPointNumber?: boolean;
+            valueNode?: boolean;
+            container?: boolean;
+            missingNode?: boolean;
+            integralNumber?: boolean;
+            /** @enum {string} */
+            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            bigDecimal?: boolean;
+            bigInteger?: boolean;
+            binary?: boolean;
+            pojo?: boolean;
+            object?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            boolean?: boolean;
+            short?: boolean;
+            double?: boolean;
+            string?: boolean;
+            int?: boolean;
+            long?: boolean;
             array?: boolean;
             empty?: boolean;
             null?: boolean;
             float?: boolean;
-            number?: boolean;
-            object?: boolean;
-            string?: boolean;
-            pojo?: boolean;
-            short?: boolean;
-            int?: boolean;
-            long?: boolean;
-            boolean?: boolean;
-            binary?: boolean;
-            double?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            missingNode?: boolean;
-            valueNode?: boolean;
-            integralNumber?: boolean;
-            container?: boolean;
-            bigDecimal?: boolean;
-            bigInteger?: boolean;
-            /** @enum {string} */
-            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
-            floatingPointNumber?: boolean;
             embeddedValue?: boolean;
         };
         MedicoAgenda: {
@@ -4988,6 +5306,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PlanTratamientoVista"];
+                };
+            };
+        };
+    };
+    preferenciasSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenciasSiigo"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
+                };
+            };
+        };
+    };
+    credencialesSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredencialesSiigo"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
                 };
             };
         };
@@ -6526,6 +6892,26 @@ export interface operations {
             };
         };
     };
+    probarSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
+                };
+            };
+        };
+    };
     pagadores: {
         parameters: {
             query?: never;
@@ -6713,6 +7099,73 @@ export interface operations {
             };
         };
     };
+    previaFacturaLote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviaLote"];
+                };
+            };
+        };
+    };
+    emitirFacturaLote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FacturaVista"];
+                };
+            };
+        };
+    };
+    traerXmlFacturaLote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loteId: string;
+                facturaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FacturaVista"];
+                };
+            };
+        };
+    };
     cargarXml_1: {
         parameters: {
             query?: never;
@@ -6856,6 +7309,76 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["LoteRipsVista"];
+                };
+            };
+        };
+    };
+    reintentarFactura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FacturaVista"];
+                };
+            };
+        };
+    };
+    previaFactura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                atencionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviaFactura"];
+                };
+            };
+        };
+    };
+    emitirFactura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                atencionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmitirFactura"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FacturaVista"];
                 };
             };
         };
@@ -8645,6 +9168,64 @@ export interface operations {
             };
         };
     };
+    conexionSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
+                };
+            };
+        };
+    };
+    desconectarSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    catalogosSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CatalogosSiigo"];
+                };
+            };
+        };
+    };
     referencias: {
         parameters: {
             query?: {
@@ -8857,6 +9438,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    verFactura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FacturaVista"];
+                };
+            };
+        };
+    };
+    pdfFactura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };

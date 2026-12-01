@@ -45,6 +45,7 @@ export function CobroForm({ donde, id, cobro, onGuardado, onCancelar }: {
       queryClient.invalidateQueries({ queryKey: ["rips-cobros-citas"] });
       queryClient.invalidateQueries({ queryKey: ["rips-cobro"] });
       queryClient.invalidateQueries({ queryKey: ["cups"] }); // el precio puede cambiar con el pagador (tarifas)
+      queryClient.invalidateQueries({ queryKey: ["factura-atencion"] }); // si se puede facturar depende del pagador
       onGuardado(c);
     },
   });
