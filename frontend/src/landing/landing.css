@@ -219,3 +219,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
 .pie nav a { color: var(--claro); text-decoration: none; overflow-wrap: anywhere; }
 .pie nav a:hover { color: #fff; text-decoration: underline; }
 .pie-legal { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid rgba(255, 255, 255, .1); font-size: .88rem; }
+
+/* Insignia de una función nueva */
+.nuevo { display: inline-block; margin-left: .35rem; padding: .1rem .5rem; border-radius: 999px; background: var(--primario-suave); color: var(--primario); font-size: .72rem; font-weight: 700; letter-spacing: .02em; vertical-align: middle; }
