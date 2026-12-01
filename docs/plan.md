@@ -348,8 +348,9 @@ cita. Faltaría:
 
 ## Pendientes que dependen del usuario (no de código)
 
-- **Siigo (factura electrónica):** conseguir una empresa de pruebas de Siigo de un consultorio con el sector salud y
-  la API activos, y preguntar a soporteapi@siigo.com lo que quedó "Por confirmar" en `docs/diseno-rips.md`.
+- **Siigo (factura electrónica):** conseguir una empresa de pruebas de Siigo de un consultorio con plan Premium,
+  Emprendedor o Independiente, el sector salud y la API activos. Soporte API ya respondió (30 de noviembre de 2026,
+  en `docs/diseno-rips.md`); el copago en SS-CUFE (sin referencia al CUFE por la API) se comprueba en la empresa de pruebas y no bloquea.
 - **IA en producción (Bedrock):**
   - Hoy está bloqueada. Haiku 5.5 solo tiene cuotas entre regiones (perfil `us.`), y AWS las dejó en 0 y negó la
     primera solicitud.
