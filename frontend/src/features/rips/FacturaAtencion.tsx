@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { api, unwrap, type Schemas } from "../../api/client";
+import { useAuth } from "../../auth/AuthContext";
 import { BotonArchivo } from "../historia/Documentos";
 import { pesos } from "./modulos";
 import { nombrePropio, useBusquedaReferencia } from "./referencias";
@@ -33,7 +35,10 @@ export function FacturaAtencion({ atencionId }: { atencionId: string }) {
     refetchIntervalInBackground: true,
   });
   const p = previa.data;
-  if (!p || (!p.conexionLista && !p.facturas?.length)) return null;
+  if (!p) return null;
+  if (!p.conexionLista && !p.facturas?.length) {
+    return <AvisoConexionSiigo que="esta atención" envoltura="card" />;
+  }
   const facturas = p.facturas ?? [];
   return (
     <div className="card stack-sm">
@@ -44,6 +49,24 @@ export function FacturaAtencion({ atencionId }: { atencionId: string }) {
       {facturas.map((f) => <EstadoFactura key={f.id} factura={f} clave={["factura-atencion", atencionId]} />)}
       {!facturas.length && !p.puedeEmitir && <p className="muted small">{p.motivo}</p>}
       {abierta && p.puedeEmitir && <FormularioFactura previa={p} atencionId={atencionId} onListo={() => setAbierta(false)} />}
+    </div>
+  );
+}
+
+/**
+ * Sin la cuenta de Siigo lista: a quien la configura (RIPS_GESTIONAR) le dice dónde conectarla; a los demás no se les
+ * muestra nada (un consultorio que no factura con Siigo no tiene por qué verlo).
+ */
+export function AvisoConexionSiigo({ que, envoltura }: { que: string; envoltura: "card" | "nota" }) {
+  const { puede } = useAuth();
+  if (!puede("RIPS_GESTIONAR")) return null;
+  return (
+    <div className={`${envoltura} stack-sm`}>
+      {envoltura === "card" ? <h3>Factura electrónica</h3> : <strong>Factura electrónica en Siigo</strong>}
+      <span className="muted small">
+        Para facturar {que} desde Galenum, conecte la cuenta de Siigo del consultorio en{" "}
+        <Link to="/rips?pestana=siigo">RIPS &gt; Factura electrónica</Link>.
+      </span>
     </div>
   );
 }

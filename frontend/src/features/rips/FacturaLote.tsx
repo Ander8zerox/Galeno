@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap, type Schemas } from "../../api/client";
-import { EstadoFactura } from "./FacturaAtencion";
+import { AvisoConexionSiigo, EstadoFactura } from "./FacturaAtencion";
 import { pesos } from "./modulos";
 
 type Factura = Schemas["FacturaVista"];
@@ -39,7 +39,8 @@ export function FacturaLote({ loteId }: { loteId: string }) {
   }, [aceptada, loteId, queryClient]);
 
   const p = previa.data;
-  if (!p || (!p.conexionLista && !p.facturas?.length)) return null;
+  if (!p) return null;
+  if (!p.conexionLista && !p.facturas?.length) return <AvisoConexionSiigo que="este lote" envoltura="nota" />;
   const facturas = p.facturas ?? [];
   return (
     <div className="nota stack-sm">
