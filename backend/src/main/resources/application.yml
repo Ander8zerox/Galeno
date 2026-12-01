@@ -87,6 +87,14 @@ app:
       ttl: 8h
   mfa:
     clave: "" # obligatorio: APP_MFA_CLAVE (mínimo 32 caracteres). Cifra los secretos TOTP: no se rota (ver identidad.CifradoMfa)
+  cifrado:
+    # APP_CIFRADO_CLAVE (mínimo 32 caracteres): cifra las credenciales de servicios externos (Siigo). Vacía, la API
+    # arranca pero no deja guardar credenciales. No se rota (ver shared.security.CifradoSecretos)
+    clave: ""
+  siigo: # factura electrónica (facturacion.SiigoCliente)
+    url: https://api.siigo.com
+    partner-id: Galenum # el mismo para todos los consultorios: 3 a 100 letras o números
+    timeout: 120s       # Siigo recomienda esperar hasta 120 s al crear comprobantes
   ai:
     provider: fake            # fake | bedrock
     # Un modelo por función. Haiku 5.5 es el más económico (unas 40 veces menos que Opus); si la calidad del apoyo

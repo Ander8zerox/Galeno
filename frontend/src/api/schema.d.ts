@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/siigo/preferencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["preferenciasSiigo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/siigo/credenciales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["credencialesSiigo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/profesionales/{usuarioId}": {
         parameters: {
             query?: never;
@@ -718,6 +750,22 @@ export interface paths {
         get: operations["pagos"];
         put?: never;
         post: operations["reportar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/siigo/prueba": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["probarSiigo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1972,6 +2020,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/siigo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["conexionSiigo"];
+        put?: never;
+        post?: never;
+        delete: operations["desconectarSiigo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/siigo/catalogos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["catalogosSiigo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/referencias/{tabla}": {
         parameters: {
             query?: never;
@@ -2947,6 +3027,35 @@ export interface components {
             cantidad?: number;
             valorUnitario?: number;
             descuento?: number;
+        };
+        PreferenciasSiigo: {
+            /** Format: int64 */
+            comprobanteId: number;
+            /** Format: int64 */
+            vendedorId: number;
+            /** Format: int64 */
+            formaPagoId: number;
+        };
+        ConexionSiigo: {
+            conectada?: boolean;
+            cifradoDisponible?: boolean;
+            usuario?: string;
+            /** Format: date-time */
+            verificadaEn?: string;
+            ultimoError?: string;
+            comprobante?: components["schemas"]["Elegido"];
+            vendedor?: components["schemas"]["Elegido"];
+            formaPago?: components["schemas"]["Elegido"];
+            lista?: boolean;
+        };
+        Elegido: {
+            /** Format: int64 */
+            id?: number;
+            nombre?: string;
+        };
+        CredencialesSiigo: {
+            usuario: string;
+            clave: string;
         };
         DocumentoProfesional: {
             tipoDocumento: string;
@@ -4519,6 +4628,31 @@ export interface components {
             /** Format: int64 */
             precioConDescuento?: number;
         };
+        CatalogosSiigo: {
+            comprobantes?: components["schemas"]["ComprobanteSiigo"][];
+            vendedores?: components["schemas"]["VendedorSiigo"][];
+            formasPago?: components["schemas"]["FormaPagoSiigo"][];
+        };
+        ComprobanteSiigo: {
+            /** Format: int64 */
+            id?: number;
+            codigo?: string;
+            nombre?: string;
+            prefijo?: string;
+            electronico?: boolean;
+        };
+        FormaPagoSiigo: {
+            /** Format: int64 */
+            id?: number;
+            nombre?: string;
+            tipo?: string;
+        };
+        VendedorSiigo: {
+            /** Format: int64 */
+            id?: number;
+            nombre?: string;
+            correo?: string;
+        };
         ReferenciaVista: {
             codigo?: string;
             nombre?: string;
@@ -4795,25 +4929,25 @@ export interface components {
             null?: boolean;
             float?: boolean;
             number?: boolean;
-            object?: boolean;
-            string?: boolean;
-            pojo?: boolean;
-            short?: boolean;
             int?: boolean;
+            pojo?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            short?: boolean;
             long?: boolean;
             boolean?: boolean;
             binary?: boolean;
+            object?: boolean;
+            string?: boolean;
             double?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            missingNode?: boolean;
             valueNode?: boolean;
-            integralNumber?: boolean;
             container?: boolean;
-            bigDecimal?: boolean;
             bigInteger?: boolean;
             /** @enum {string} */
             nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            missingNode?: boolean;
+            bigDecimal?: boolean;
+            integralNumber?: boolean;
             floatingPointNumber?: boolean;
             embeddedValue?: boolean;
         };
@@ -4988,6 +5122,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PlanTratamientoVista"];
+                };
+            };
+        };
+    };
+    preferenciasSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenciasSiigo"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
+                };
+            };
+        };
+    };
+    credencialesSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredencialesSiigo"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
                 };
             };
         };
@@ -6522,6 +6704,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PagoVista"];
+                };
+            };
+        };
+    };
+    probarSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
                 };
             };
         };
@@ -8641,6 +8843,64 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OpcionesPago"];
+                };
+            };
+        };
+    };
+    conexionSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSiigo"];
+                };
+            };
+        };
+    };
+    desconectarSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    catalogosSiigo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CatalogosSiigo"];
                 };
             };
         };

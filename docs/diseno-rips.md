@@ -724,7 +724,30 @@ Verificado contra la documentación oficial (developers.siigo.com, página "Crea
   antes de construir SS-CUFE y SS-Recaudo. No bloquea: la factura particular y la de EPS sin aportes son
   SS-SinAporte.
 
-### Antes de construir
+### Cómo se construye sin la empresa de pruebas
 
-Una **empresa de pruebas de Siigo** de un consultorio real, con la factura electrónica, el sector salud y la API
-activos, y su usuario API.
+Contra la documentación oficial y un **Siigo simulado** (`facturacion.SiigoSimulado`, solo con el perfil local, en
+`/api/v1/dev/siigo`), con la forma de respuesta de la documentación. Mientras ningún consultorio guarde credenciales,
+nada llama a Siigo en producción. Antes de ofrecerlo a los clientes: probarlo con una **empresa de pruebas de Siigo**
+de un consultorio real (factura electrónica, sector salud y API activos) y corregir lo que difiera.
+
+### Cómo quedó la entrega 1: la conexión (30 de noviembre de 2026)
+
+- **RIPS > Factura electrónica** (quien gestiona RIPS, con el módulo activo): usuario y clave de la API. Siigo los
+  verifica (`POST /auth`) antes de guardarlos; una clave rechazada no se guarda.
+- Tabla `siigo_conexiones` (V45), una por consultorio. La clave y el token van cifrados con AES-256-GCM y la clave
+  `APP_CIFRADO_CLAVE` (`shared.security.CifradoSecretos`), con el id del consultorio como dato autenticado: copiados
+  a otra fila no se descifran. Nunca salen en respuestas ni en logs.
+- El token (24 h) se guarda y se reutiliza; se renueva al vencer (un minuto antes) o si Siigo responde 401, y la
+  llamada se reintenta una vez.
+- De la cuenta de Siigo se traen los tipos de factura de venta (`GET /v1/document-types?type=FV`), los usuarios que
+  hacen de vendedor (`GET /v1/users`, todas las páginas) y las formas de pago (`GET /v1/payment-types?document_type=FV`).
+  Solo se aceptan activos, y el tipo de factura debe ser electrónico (`electronic_type` distinto de `NoElectronic`).
+  Con otro usuario de API se eligen de nuevo.
+- La cuenta queda "Lista para facturar" con credenciales verificadas y tipo de factura, vendedor y forma de pago.
+- Errores de Siigo en español: credenciales (400), permisos o plan (400), límite por minuto (429), Siigo caído o
+  sin respuesta (502). Espera hasta 120 s (`app.siigo.timeout`) sin retener una conexión a la base.
+- `Partner-Id: Galenum` en todas las llamadas (`app.siigo.partner-id`).
+- Pendiente de comprobar con la empresa real: el formato exacto del encabezado `Authorization` (la documentación
+  muestra `<token>`; se envía `Bearer <token>`, el `token_type` que devuelve `/auth`) y el error de `/auth` con
+  credenciales malas (se trata 400 o 401 como credenciales rechazadas).

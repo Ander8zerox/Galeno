@@ -23,6 +23,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -66,6 +68,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/dev/buzon/evento-ses").permitAll()
                         // Solo existe con el perfil local
                         .requestMatchers(HttpMethod.POST, "/api/v1/dev/suscripciones/avisos").permitAll()
+                        // Siigo simulado (facturacion.SiigoSimulado): solo existe con el perfil local
+                        .requestMatchers("/api/v1/dev/siigo/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // El de selección de consultorio o uno de sesión; nunca el pendiente de la verificación en dos
                         // pasos (sería entrar sin el código), ni los de plataforma o partners
@@ -116,7 +120,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/suscripcion/**").hasAuthority(Permiso.SUSCRIPCION_GESTIONAR.name())
                         // El resto exige un token de sesión en un consultorio
                         .anyRequest().hasAuthority(TokenService.MIEMBRO))
-                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                .oauth2ResourceServer(rs -> rs.bearerTokenResolver(tokenDeGalenum())
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
                 .addFilterAfter(new TenantFilter(), BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(sesionVigenteFilter, TenantFilter.class)
                 // Antes de la suscripción: un bot con sesión se frena sin consultar nada más
@@ -181,6 +186,15 @@ public class SecurityConfig {
                 .build();
         decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(props.issuer()));
         return decoder;
+    }
+
+    /**
+     * El encabezado Authorization es el token de Galenum, salvo en el Siigo simulado (solo en local): ahí trae el token
+     * de Siigo, que no es un JWT de Galenum y se rechazaría con 401 antes de llegar al simulado.
+     */
+    private static BearerTokenResolver tokenDeGalenum() {
+        DefaultBearerTokenResolver normal = new DefaultBearerTokenResolver();
+        return request -> request.getRequestURI().startsWith("/api/v1/dev/siigo/") ? null : normal.resolve(request);
     }
 
     private static JwtAuthenticationConverter jwtAuthenticationConverter() {

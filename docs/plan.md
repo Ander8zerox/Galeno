@@ -326,7 +326,12 @@ cita. Faltaría:
   - Envío al MUV (API REST en Docker, tipo B, por cuenta de cada consultorio y con sus credenciales de SISPRO).
   - Factura electrónica desde Galenum, con **Siigo** (diseño del 28 de noviembre de 2026 en `docs/diseno-rips.md`,
     "Fase 4"): conexión por consultorio, factura particular desde la atención, factura a EPS desde el lote de RIPS
-    y envío en segundo plano. Espera la empresa de pruebas de Siigo.
+    y envío en segundo plano. Se construye contra un Siigo simulado; antes de ofrecerla, probarla con la empresa de
+    pruebas de Siigo.
+    - ✅ Entrega 1, conexión por consultorio (30 de noviembre de 2026): credenciales cifradas, token de 24 h y
+      elección del tipo de factura, el vendedor y la forma de pago.
+    - Entrega 2: factura particular desde la atención (SS-SinAporte), envío en segundo plano y consulta del CUFE.
+    - Entrega 3: factura a EPS desde el lote de RIPS.
 - **Interoperabilidad de la historia clínica (IHCE)** del Ministerio: el RIPS ya trae `codigoVIDA` (el id de la
   atención en la IHCE), que será obligatorio cuando el sistema entre en operación. Seguir su calendario.
 - Portal del paciente: cuenta separada que ve sus citas y fórmulas.
