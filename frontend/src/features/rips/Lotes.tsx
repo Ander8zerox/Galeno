@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, expectOk, subirArchivo, unwrap, type Schemas } from "../../api/client";
 import { BotonArchivo } from "../historia/Documentos";
 import { pesos } from "./modulos";
+import { FacturaLote } from "./FacturaLote";
 import { NotasLote } from "./Notas";
 import { usePagadores } from "./pagadores";
 import { nombrePropio, useReferencia } from "./referencias";
@@ -166,6 +167,7 @@ function DetalleLote({ id, onVolver }: { id: string; onVolver: () => void }) {
         </p>
         {l.estado === "ANULADO" && <p className="alert alert-warn">Anulado el {fecha(l.anuladoEn)}: {l.motivoAnulacion}</p>}
         {!l.sinFactura && <Factura lote={l} onCambio={poner} />}
+        {!l.sinFactura && <FacturaLote loteId={l.id!} />}
       </div>
 
       {borrador && <Revision lote={l} />}

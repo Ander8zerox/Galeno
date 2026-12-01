@@ -332,7 +332,10 @@ cita. Faltaría:
       elección del tipo de factura, el vendedor y la forma de pago.
     - ✅ Entrega 2, factura particular desde la atención (30 de noviembre de 2026): SS-SinAporte, CUPS creados como
       servicios, envío en segundo plano con llave de idempotencia, consulta del CUFE y PDF.
-    - Entrega 3: factura a EPS desde el lote de RIPS.
+    - ✅ Entrega 3, factura del lote de RIPS a la EPS (30 de noviembre de 2026): SS-SinAporte por evento, plan y
+      contrato del pagador, y el XML de Siigo cargado en el lote.
+    - Pendiente: SS-CUFE y SS-Recaudo (lotes y atenciones con copago o cuota moderadora) y otras modalidades
+      (capitación, PGP, paquete), después de probar con la empresa de pruebas de Siigo.
 - **Interoperabilidad de la historia clínica (IHCE)** del Ministerio: el RIPS ya trae `codigoVIDA` (el id de la
   atención en la IHCE), que será obligatorio cuando el sistema entre en operación. Seguir su calendario.
 - Portal del paciente: cuenta separada que ve sus citas y fórmulas.

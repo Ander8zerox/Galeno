@@ -412,6 +412,67 @@ public class LotesService {
         }
     }
 
+    // --- factura electrónica del lote (facturacion) ---
+
+    /** Lo que necesita la factura electrónica del lote: el pagador, el período, los servicios y los pagos moderadores. */
+    @Transactional(readOnly = true)
+    public FacturaDelLote paraFactura(UUID loteId) {
+        modulos.exigir(Modulo.RIPS);
+        Lote lote = lote(loteId);
+        Pagador.Datos pd = pagadores.get(lote.getPagadorId()).datos();
+        List<AtencionRips> ats = historia.atencionesRips(ids(lote));
+        Set<String> tiposUsuario = pacientesRips.findAllById(ats.stream().map(AtencionRips::pacienteId).distinct().toList())
+                .stream().map(RipsPaciente::getTipoUsuario).filter(Objects::nonNull).collect(Collectors.toSet());
+        BigDecimal moderadores = BigDecimal.ZERO;
+        List<ServicioDelLote> servicios = new ArrayList<>();
+        for (AtencionRips a : ats) {
+            CobrosService.CobroVista cobro = cobros.vigente(referencia(a));
+            if (cobro.valorPagoModerador() != null) {
+                moderadores = moderadores.add(cobro.valorPagoModerador());
+            }
+            for (ProcedimientoVista p : a.procedimientos()) {
+                servicios.add(new ServicioDelLote(a.id(), p.codigoCups(), p.descripcion(), p.cantidad(), p.valorUnitario()));
+            }
+        }
+        var x = lote.xml();
+        return new FacturaDelLote(lote.getId(), lote.getEstado() == Lote.Estado.BORRADOR, lote.isSinFactura(),
+                lote.getNumeroFactura(), x == null ? null : x.numero(), lote.getDesde(), lote.getHasta(),
+                pd.nombre(), pd.tipo() == Pagador.Tipo.PARTICULAR, pd.nit(), pd.cobertura(), pd.modalidadPago(), pd.cucon(),
+                pd.numeroPoliza(), pd.facturaSinContrato(), tiposUsuario, moderadores, servicios);
+    }
+
+    /**
+     * La factura electrónica del lote quedó aceptada: su XML (el de Siigo) se carga en el lote y su número queda como
+     * el número de factura del RIPS. Solo con el lote en borrador.
+     */
+    @Transactional
+    public void registrarFacturaElectronica(UUID loteId, byte[] xml) {
+        modulos.exigir(Modulo.RIPS);
+        Lote lote = lote(loteId);
+        ArmadorRips.DatosXml datos = FacturaXml.leer(xml);
+        lote.cargarXml(datos);
+        lote.cambiarFactura(datos.numero());
+        lotes.saveAndFlush(lote);
+    }
+
+    /**
+     * @param borrador        solo en borrador se emite la factura (después el RIPS ya está generado)
+     * @param numeroXml       el número de la factura del XML cargado, si hay
+     * @param particular      el pagador es el particular
+     * @param tiposUsuario    los tipos de usuario RIPS de los pacientes (régimen contributivo o subsidiado)
+     * @param pagosModeradores copagos y cuotas moderadoras cobrados en las atenciones
+     */
+    public record FacturaDelLote(UUID loteId, boolean borrador, boolean sinFactura, String numeroFactura, String numeroXml,
+                                 LocalDate desde, LocalDate hasta, String pagadorNombre, boolean particular,
+                                 String pagadorNit, String cobertura, String modalidadPago, String cucon,
+                                 String numeroPoliza, String facturaSinContrato, Set<String> tiposUsuario,
+                                 BigDecimal pagosModeradores, List<ServicioDelLote> servicios) {
+    }
+
+    public record ServicioDelLote(UUID atencionId, String codigoCups, String descripcion, int cantidad,
+                                  BigDecimal valorUnitario) {
+    }
+
     // --- vistas públicas ---
 
     public record Archivo(String nombre, byte[] contenido) {

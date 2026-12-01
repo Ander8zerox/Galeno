@@ -788,3 +788,29 @@ de un consultorio real (factura electrónica, sector salud y API activos) y corr
   (para persona natural toma R-99-PN), el valor real de `stamp.status` mientras la DIAN responde (aquí todo lo que
   no sea Accepted o Rejected es "en proceso"), la forma de `stamp.errors` y si `items.description` respeta la
   descripción enviada (depende de la configuración de Siigo Nube).
+
+### Cómo quedó la entrega 3: factura del lote de RIPS a la EPS (30 de noviembre de 2026)
+
+- **En el lote en borrador**, bajo el número de factura, "Factura electrónica en Siigo" con el botón "Emitir en Siigo"
+  (quien gestiona RIPS). Muestra los servicios agrupados por CUPS y valor, el total, el NIT del pagador, el plan y el
+  contrato antes de emitir.
+- **Una factura por lote**, a nombre del pagador por su NIT (sin dígito de verificación). La EPS o el convenio **debe
+  existir como cliente en Siigo Nube** (sin dirección no se puede crear desde la factura); si no, Siigo responde con
+  error y queda en "No se emitió" con su mensaje.
+- **SS-SinAporte por evento**: período = el del lote; modalidad 04; plan = la cobertura del pagador (02 a 15 iguales
+  en RIPS y en Siigo; la 01, UPC, va como 16 si todos los pacientes son del contributivo, tipo de usuario 01 a 03, o
+  17 si todos son del subsidiado, 04); contrato = el CUCON; sin CUCON, la póliza si hay y el motivo de factura sin
+  contrato del pagador.
+- **Al aceptarse**, Galenum trae el XML de Siigo (`GET /v1/invoices/{id}/xml`) y lo carga en el lote, y el número del
+  XML (sin guion, como el de la DIAN) queda como el número de factura del RIPS: el lote queda listo para generar. Si
+  no se puede (Siigo no responde, el lote ya no está en borrador), la factura sigue aceptada con el aviso y el botón
+  "Traer el XML" lo reintenta.
+- **No se emite** (y se dice por qué) si: el lote ya tiene factura vigente o un XML cargado; ya se generó; es RIPS
+  sin factura o del particular (esas se facturan una por una desde la atención); el pagador no tiene NIT, cobertura,
+  o contrato ni motivo sin contrato; la modalidad no es 04 (en capitación, PGP o paquete el valor es el del contrato,
+  no el de los servicios); tiene copagos o cuotas moderadoras (SS-CUFE, pendiente); mezcla regímenes con cobertura
+  01; alguna atención ya tiene factura propia; algún servicio no tiene valor. En esos casos se sigue como antes:
+  factura por fuera y se carga el XML a mano.
+- Tabla `facturas_electronicas` (V48): `lote_id`; atención y paciente opcionales.
+- El Siigo simulado devuelve un XML mínimo con NIT 900000000 (no conoce el del consultorio): en local, el lote avisa
+  que el NIT de la factura no coincide. Con Siigo real el XML trae el NIT del consultorio.

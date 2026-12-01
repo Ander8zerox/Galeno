@@ -47,11 +47,16 @@ class FacturaElectronica {
     @Column(name = "tenant_id", nullable = false, updatable = false)
     private UUID tenantId;
 
-    @Column(name = "atencion_id", nullable = false, updatable = false)
+    /** La de una atención (particular); {@code null} en la de un lote. */
+    @Column(name = "atencion_id", updatable = false)
     private UUID atencionId;
 
-    @Column(name = "paciente_id", nullable = false, updatable = false)
+    @Column(name = "paciente_id", updatable = false)
     private UUID pacienteId;
+
+    /** La de un lote de RIPS (a la EPS o al convenio); {@code null} en la de una atención. */
+    @Column(name = "lote_id", updatable = false)
+    private UUID loteId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
@@ -122,6 +127,19 @@ class FacturaElectronica {
         this.creadaEn = Instant.now();
         this.actualizadaEn = creadaEn;
         this.proximaAccion = creadaEn;
+    }
+
+    /** La de un lote de RIPS. */
+    static FacturaElectronica delLote(UUID loteId, BigDecimal total, String cliente, String detalle, UUID creadaPor) {
+        FacturaElectronica f = new FacturaElectronica(null, null, total, cliente, detalle, false, creadaPor);
+        f.loteId = loteId;
+        return f;
+    }
+
+    /** Aceptada, pero no se pudo cargar su XML en el lote: el aviso queda a la vista (sigue aceptada). */
+    void avisar(String mensaje) {
+        this.error = recortar(mensaje);
+        this.actualizadaEn = Instant.now();
     }
 
     /**
@@ -204,6 +222,7 @@ class FacturaElectronica {
     UUID getId() { return id; }
     UUID getTenantId() { return tenantId; }
     UUID getAtencionId() { return atencionId; }
+    UUID getLoteId() { return loteId; }
     UUID getPacienteId() { return pacienteId; }
     Estado getEstado() { return estado; }
     BigDecimal getTotal() { return total; }

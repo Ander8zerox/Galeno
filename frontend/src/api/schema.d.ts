@@ -852,6 +852,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/lotes/{loteId}/factura-electronica": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previaFacturaLote"];
+        put?: never;
+        post: operations["emitirFacturaLote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/lotes/{loteId}/factura-electronica/{facturaId}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["traerXmlFacturaLote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/lotes/{id}/xml": {
         parameters: {
             query?: never;
@@ -4182,16 +4214,6 @@ export interface components {
             hasta: string;
             sinFactura?: boolean;
         };
-        NuevaNotaRips: {
-            /** @enum {string} */
-            tipo: "NC" | "ND" | "NA";
-            total?: boolean;
-            numero: string;
-            motivo: string;
-        };
-        Anulacion: {
-            motivo: string;
-        };
         ClienteFactura: {
             tipoDocumento?: string;
             numeroDocumento?: string;
@@ -4207,6 +4229,8 @@ export interface components {
             id?: string;
             /** Format: uuid */
             atencionId?: string;
+            /** Format: uuid */
+            loteId?: string;
             /** @enum {string} */
             estado?: "ENVIANDO" | "EN_DIAN" | "ACEPTADA" | "RECHAZADA" | "ERROR";
             total?: number;
@@ -4220,6 +4244,16 @@ export interface components {
             /** Format: date-time */
             aceptadaEn?: string;
             cliente?: components["schemas"]["ClienteFactura"];
+        };
+        NuevaNotaRips: {
+            /** @enum {string} */
+            tipo: "NC" | "ND" | "NA";
+            total?: boolean;
+            numero: string;
+            motivo: string;
+        };
+        Anulacion: {
+            motivo: string;
         };
         DatosCliente: {
             tipoDocumento: string;
@@ -4804,6 +4838,30 @@ export interface components {
             /** Format: date-time */
             anuladoEn?: string;
         };
+        ItemPrevia: {
+            codigoCups?: string;
+            descripcion?: string;
+            /** Format: int32 */
+            cantidad?: number;
+            valorUnitario?: number;
+            total?: number;
+        };
+        PreviaLote: {
+            puedeEmitir?: boolean;
+            motivo?: string;
+            conexionLista?: boolean;
+            pagadorNombre?: string;
+            pagadorNit?: string;
+            /** Format: date */
+            desde?: string;
+            /** Format: date */
+            hasta?: string;
+            plan?: string;
+            contrato?: string;
+            items?: components["schemas"]["ItemPrevia"][];
+            total?: number;
+            facturas?: components["schemas"]["FacturaVista"][];
+        };
         ServicioVista: {
             clave?: string;
             lista?: string;
@@ -4835,14 +4893,6 @@ export interface components {
             generadoEn?: string;
             /** Format: date-time */
             anuladoEn?: string;
-        };
-        ItemPrevia: {
-            codigoCups?: string;
-            descripcion?: string;
-            /** Format: int32 */
-            cantidad?: number;
-            valorUnitario?: number;
-            total?: number;
         };
         PreviaFactura: {
             puedeEmitir?: boolean;
@@ -5058,31 +5108,31 @@ export interface components {
             finalizadoEn?: string;
         };
         JsonNode: {
+            number?: boolean;
+            floatingPointNumber?: boolean;
+            valueNode?: boolean;
+            container?: boolean;
+            missingNode?: boolean;
+            integralNumber?: boolean;
+            /** @enum {string} */
+            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            bigDecimal?: boolean;
+            bigInteger?: boolean;
+            binary?: boolean;
+            pojo?: boolean;
+            object?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            boolean?: boolean;
+            short?: boolean;
+            double?: boolean;
+            string?: boolean;
+            int?: boolean;
+            long?: boolean;
             array?: boolean;
             empty?: boolean;
             null?: boolean;
             float?: boolean;
-            number?: boolean;
-            long?: boolean;
-            string?: boolean;
-            boolean?: boolean;
-            pojo?: boolean;
-            binary?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            object?: boolean;
-            short?: boolean;
-            double?: boolean;
-            int?: boolean;
-            floatingPointNumber?: boolean;
-            integralNumber?: boolean;
-            /** @enum {string} */
-            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
-            valueNode?: boolean;
-            bigDecimal?: boolean;
-            bigInteger?: boolean;
-            container?: boolean;
-            missingNode?: boolean;
             embeddedValue?: boolean;
         };
         MedicoAgenda: {
@@ -7045,6 +7095,73 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["LoteRipsVista"];
+                };
+            };
+        };
+    };
+    previaFacturaLote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreviaLote"];
+                };
+            };
+        };
+    };
+    emitirFacturaLote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FacturaVista"];
+                };
+            };
+        };
+    };
+    traerXmlFacturaLote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loteId: string;
+                facturaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FacturaVista"];
                 };
             };
         };

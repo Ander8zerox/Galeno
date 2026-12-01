@@ -13,6 +13,16 @@ interface FacturaElectronicaRepository extends JpaRepository<FacturaElectronica,
 
     List<FacturaElectronica> findByAtencionIdOrderByCreadaEnDesc(UUID atencionId);
 
+    List<FacturaElectronica> findByLoteIdOrderByCreadaEnDesc(UUID loteId);
+
+    /** Bloquea las del lote (y el hueco del índice si no hay): la emisión concurrente espera. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from FacturaElectronica f where f.loteId = :loteId")
+    List<FacturaElectronica> findByLoteIdForUpdate(UUID loteId);
+
+    /** Las facturas por atención de estas atenciones (para no facturarlas otra vez en un lote). */
+    List<FacturaElectronica> findByAtencionIdIn(Collection<UUID> atencionIds);
+
     /** Bloquea las de la atención (y el hueco del índice si no hay): la emisión concurrente espera. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from FacturaElectronica f where f.atencionId = :atencionId")

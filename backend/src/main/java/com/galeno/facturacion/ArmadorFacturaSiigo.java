@@ -6,14 +6,15 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Arma el cuerpo de {@code POST /v1/invoices} de Siigo para una factura particular de salud (sin copago ni cuota
- * moderadora): SS-SinAporte, cobertura 15 (particular), por evento (04) y sin contrato por ser paciente particular
- * (07). El cliente se crea en Siigo en la misma llamada si no existe. Sin estado: se prueba solo.
+ * Arma el cuerpo de {@code POST /v1/invoices} de Siigo para una factura de salud sin aportes (SS-SinAporte): la
+ * particular de una atención (cliente = el paciente, que se crea en Siigo si no existe) o la de un lote de RIPS
+ * (cliente = la EPS o el convenio por su NIT, que ya debe existir en Siigo). Sin estado: se prueba solo.
  */
 final class ArmadorFacturaSiigo {
 
@@ -21,14 +22,23 @@ final class ArmadorFacturaSiigo {
     static final Map<String, String> TIPOS_DOCUMENTO = Map.ofEntries(
             Map.entry("CC", "13"), Map.entry("TI", "12"), Map.entry("RC", "11"), Map.entry("CE", "22"),
             Map.entry("PA", "41"), Map.entry("PE", "47"), Map.entry("PT", "48"), Map.entry("SC", "89"),
-            Map.entry("DE", "42"));
+            Map.entry("DE", "42"), Map.entry(ArmadorFacturaSiigo.NIT, "31"));
+    /** El cliente es una empresa (la EPS o el convenio), por su NIT sin dígito de verificación. */
+    static final String NIT = "NI";
+    /** Tipos de usuario RIPS del régimen contributivo y del subsidiado (cobertura 01 → plan 16 o 17 de Siigo). */
+    static final Set<String> CONTRIBUTIVO = Set.of("01", "02", "03");
+    static final Set<String> SUBSIDIADO = Set.of("04");
 
     private ArmadorFacturaSiigo() {
     }
 
-    /** Lo que Siigo pide del cliente (se crea en Siigo si no existe). {@code municipio}: código DANE de 5 dígitos. */
+    /** Lo que Siigo pide del cliente. {@code municipio}: código DANE de 5 dígitos. */
     record ClienteFactura(String tipoDocumento, String numeroDocumento, String nombres, String apellidos,
                           String direccion, String municipio, String correo, String telefono) {
+
+        boolean empresa() {
+            return NIT.equals(tipoDocumento);
+        }
     }
 
     record ItemFactura(String codigoCups, String descripcion, int cantidad, BigDecimal valorUnitario) {
@@ -38,11 +48,35 @@ final class ArmadorFacturaSiigo {
         }
     }
 
-    /** Lo facturado: la fecha de la atención (el período de la factura de salud) y los procedimientos con valor. */
-    record DetalleFactura(LocalDate fechaAtencion, List<ItemFactura> items) {
+    /**
+     * Lo facturado: el período (la fecha de la atención, o el del lote) y los servicios. {@code salud}: los campos
+     * del sector salud; {@code null} en las facturas guardadas antes del lote, que son particulares.
+     */
+    record DetalleFactura(LocalDate fechaAtencion, List<ItemFactura> items, Salud salud) {
+
+        DetalleFactura(LocalDate fechaAtencion, List<ItemFactura> items) {
+            this(fechaAtencion, items, null);
+        }
 
         BigDecimal total() {
             return items.stream().map(ItemFactura::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        Salud saludOParticular() {
+            return salud != null ? salud : Salud.particular(fechaAtencion);
+        }
+    }
+
+    /**
+     * Los campos de {@code healthcare_company} de una factura SS-SinAporte. Con contrato no van póliza ni motivo sin
+     * contrato; sin contrato, el motivo es obligatorio.
+     */
+    record Salud(LocalDate desde, LocalDate hasta, String modalidadPago, String plan, String contrato, String poliza,
+                 String motivoSinContrato) {
+
+        /** Particular: por evento (04), cobertura 15, sin contrato por ser paciente particular (07). */
+        static Salud particular(LocalDate fecha) {
+            return new Salud(fecha, fecha, "04", "15", null, null, "07");
         }
     }
 
@@ -50,10 +84,10 @@ final class ArmadorFacturaSiigo {
     record Preferencias(long comprobanteId, long vendedorId, long formaPagoId) {
     }
 
-    /** Los errores del cliente que Siigo rechazaría, en español (vacío: está bien). */
+    /** Los errores del cliente persona que Siigo rechazaría, en español (vacío: está bien). */
     static List<String> errores(ClienteFactura c) {
         List<String> e = new ArrayList<>();
-        if (c.tipoDocumento() == null || !TIPOS_DOCUMENTO.containsKey(c.tipoDocumento())) {
+        if (c.tipoDocumento() == null || !TIPOS_DOCUMENTO.containsKey(c.tipoDocumento()) || c.empresa()) {
             e.add("Siigo no recibe el tipo de documento " + c.tipoDocumento()
                     + ": facture a nombre del responsable (con cédula, tarjeta de identidad u otro documento)");
         }
@@ -77,8 +111,41 @@ final class ArmadorFacturaSiigo {
         return e;
     }
 
+    /**
+     * El plan de Siigo ({@code service_plan}) de la cobertura RIPS del pagador. Son los mismos códigos del 02 al 15;
+     * la 01 (plan de beneficios con UPC) se parte en 16 contributivo y 17 subsidiado según el tipo de usuario.
+     *
+     * @return {@code null} con el motivo en {@code motivo[0]} si no se puede
+     */
+    static String plan(String cobertura, Set<String> tiposUsuario, String[] motivo) {
+        if (cobertura == null || !cobertura.matches("\\d{2}")) {
+            motivo[0] = "El pagador no tiene cobertura: complétela en RIPS > Pagadores";
+            return null;
+        }
+        if (!"01".equals(cobertura)) {
+            int c = Integer.parseInt(cobertura);
+            if (c < 2 || c > 15) {
+                motivo[0] = "La cobertura " + cobertura + " del pagador no está en la factura de salud";
+                return null;
+            }
+            return cobertura;
+        }
+        if (!tiposUsuario.isEmpty() && CONTRIBUTIVO.containsAll(tiposUsuario)) {
+            return "16";
+        }
+        if (!tiposUsuario.isEmpty() && SUBSIDIADO.containsAll(tiposUsuario)) {
+            return "17";
+        }
+        motivo[0] = tiposUsuario.isEmpty()
+                ? "Los pacientes del lote no tienen tipo de usuario: complételo en sus datos RIPS (contributivo o subsidiado)"
+                : "El lote mezcla pacientes del régimen contributivo y del subsidiado (o de otro tipo): la factura va por "
+                        + "régimen, separe el lote";
+        return null;
+    }
+
     static ObjectNode factura(Preferencias p, ClienteFactura c, DetalleFactura d, LocalDate hoy, boolean enviarCorreo) {
         var json = SiigoCliente.json();
+        Salud s = d.saludOParticular();
         ObjectNode f = json.createObjectNode();
         f.putObject("document").put("id", p.comprobanteId());
         f.put("date", hoy.toString()); // la factura electrónica no puede tener fecha anterior a hoy
@@ -86,7 +153,9 @@ final class ArmadorFacturaSiigo {
         f.put("seller", p.vendedorId());
         f.putObject("stamp").put("send", true);
         f.putObject("mail").put("send", enviarCorreo && !vacio(c.correo()));
-        f.put("observations", "Atención del " + d.fechaAtencion() + ". Emitida desde Galenum.");
+        f.put("observations", s.desde().equals(s.hasta())
+                ? "Atención del " + s.desde() + ". Emitida desde Galenum."
+                : "Servicios del " + s.desde() + " al " + s.hasta() + ". Emitida desde Galenum.");
         ArrayNode items = f.putArray("items");
         for (ItemFactura i : d.items()) {
             items.addObject()
@@ -99,20 +168,33 @@ final class ArmadorFacturaSiigo {
                 .put("id", p.formaPagoId())
                 .put("value", d.total())
                 .put("due_date", hoy.toString());
-        f.putObject("healthcare_company")
+        ObjectNode hc = f.putObject("healthcare_company")
                 .put("operation_type", "SS-SinAporte")
-                .put("period_start", d.fechaAtencion().toString())
-                .put("period_end", d.fechaAtencion().toString())
-                .put("payment_method", "04")             // por evento
-                .put("service_plan", "15")               // particular
-                .put("non_contract_invoice_reason", "07"); // atención a paciente particular
+                .put("period_start", s.desde().toString())
+                .put("period_end", s.hasta().toString())
+                .put("payment_method", s.modalidadPago())
+                .put("service_plan", s.plan());
+        // Con contrato no van la póliza ni el motivo sin contrato (Siigo los rechaza aunque vayan vacíos)
+        if (!vacio(s.contrato())) {
+            hc.put("contract_number", s.contrato());
+        } else {
+            if (!vacio(s.poliza())) {
+                hc.put("policy_number", s.poliza());
+            }
+            hc.put("non_contract_invoice_reason", s.motivoSinContrato());
+        }
         return f;
     }
 
     private static ObjectNode cliente(ClienteFactura c) {
         var json = SiigoCliente.json();
-        ObjectNode n = json.createObjectNode()
-                .put("person_type", "Person")
+        ObjectNode n = json.createObjectNode();
+        if (c.empresa()) {
+            // La EPS o el convenio ya es cliente en Siigo Nube: basta su NIT (sin dirección no se puede crear)
+            n.put("identification", c.numeroDocumento().strip()).put("branch_office", 0);
+            return n;
+        }
+        n.put("person_type", "Person")
                 .put("id_type", TIPOS_DOCUMENTO.get(c.tipoDocumento()))
                 .put("identification", c.numeroDocumento().strip())
                 .put("branch_office", 0);
@@ -136,7 +218,7 @@ final class ArmadorFacturaSiigo {
         return n;
     }
 
-    private static boolean vacio(String s) {
+    static boolean vacio(String s) {
         return s == null || s.isBlank();
     }
 

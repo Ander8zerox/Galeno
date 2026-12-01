@@ -41,18 +41,19 @@ export function FacturaAtencion({ atencionId }: { atencionId: string }) {
         <h3>Factura electrónica</h3>
         {p.puedeEmitir && !abierta && <button className="btn" onClick={() => setAbierta(true)}>Facturar</button>}
       </div>
-      {facturas.map((f) => <EstadoFactura key={f.id} factura={f} atencionId={atencionId} />)}
+      {facturas.map((f) => <EstadoFactura key={f.id} factura={f} clave={["factura-atencion", atencionId]} />)}
       {!facturas.length && !p.puedeEmitir && <p className="muted small">{p.motivo}</p>}
       {abierta && p.puedeEmitir && <FormularioFactura previa={p} atencionId={atencionId} onListo={() => setAbierta(false)} />}
     </div>
   );
 }
 
-function EstadoFactura({ factura: f, atencionId }: { factura: Factura; atencionId: string }) {
+/** Estado de una factura (de la atención o del lote); {@code clave}: la consulta que se recarga al reintentar. */
+export function EstadoFactura({ factura: f, clave }: { factura: Factura; clave: string[] }) {
   const queryClient = useQueryClient();
   const reintentar = useMutation({
     mutationFn: async () => unwrap(await api.POST("/api/v1/rips/facturas/{id}/reintento", { params: { path: { id: f.id! } } })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["factura-atencion", atencionId] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: clave }),
   });
   const [texto, clase] = ESTADO[f.estado!] ?? [f.estado!, ""];
   return (
@@ -60,7 +61,7 @@ function EstadoFactura({ factura: f, atencionId }: { factura: Factura; atencionI
       <div className="row between">
         <span>
           <strong>{f.numero ?? "Factura"}</strong> <span className={`badge ${clase}`}>{texto}</span>{" "}
-          <span className="muted small">{pesos(f.total)} · {f.cliente?.nombres} {f.cliente?.apellidos} ({f.cliente?.tipoDocumento} {f.cliente?.numeroDocumento})</span>
+          <span className="muted small">{pesos(f.total)} · {f.cliente?.nombres} {f.cliente?.apellidos} ({f.cliente?.tipoDocumento === "NI" ? "NIT" : f.cliente?.tipoDocumento} {f.cliente?.numeroDocumento})</span>
         </span>
         {f.estado === "ACEPTADA" && (
           <BotonArchivo ruta={`/api/v1/rips/facturas/${f.id}/pdf`} nombre={`factura-${f.numero ?? f.id!.slice(0, 8)}.pdf`}>PDF</BotonArchivo>

@@ -95,6 +95,58 @@ class ArmadorFacturaSiigoTest {
     }
 
     @Test
+    void facturaDelLoteAEps() {
+        var eps = new ClienteFactura(ArmadorFacturaSiigo.NIT, "900156264", "EPS Prueba", null, null, null, null, null);
+        var salud = new ArmadorFacturaSiigo.Salud(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), "04", "16",
+                "CT-2026-01", null, "05");
+        var d = new DetalleFactura(LocalDate.of(2026, 11, 1), detalle.items(), salud);
+
+        JsonNode f = ArmadorFacturaSiigo.factura(new Preferencias(1, 2, 3), eps, d, LocalDate.of(2026, 12, 1), false);
+
+        assertThat(f.path("customer").path("identification").asString()).isEqualTo("900156264");
+        assertThat(f.path("customer").has("address")).as("la EPS ya existe en Siigo: solo el NIT").isFalse();
+        JsonNode hc = f.path("healthcare_company");
+        assertThat(hc.path("period_start").asString()).isEqualTo("2026-11-01");
+        assertThat(hc.path("period_end").asString()).isEqualTo("2026-11-30");
+        assertThat(hc.path("service_plan").asString()).isEqualTo("16");
+        assertThat(hc.path("contract_number").asString()).isEqualTo("CT-2026-01");
+        assertThat(hc.has("non_contract_invoice_reason")).as("con contrato no va el motivo").isFalse();
+        assertThat(hc.has("policy_number")).isFalse();
+    }
+
+    @Test
+    void sinContratoVaElMotivo() {
+        var salud = new ArmadorFacturaSiigo.Salud(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), "04", "05",
+                null, "POL-1", "02");
+        JsonNode hc = ArmadorFacturaSiigo.factura(new Preferencias(1, 2, 3), cliente,
+                new DetalleFactura(LocalDate.of(2026, 11, 1), detalle.items(), salud), LocalDate.now(), false).path("healthcare_company");
+
+        assertThat(hc.has("contract_number")).isFalse();
+        assertThat(hc.path("policy_number").asString()).isEqualTo("POL-1");
+        assertThat(hc.path("non_contract_invoice_reason").asString()).isEqualTo("02");
+    }
+
+    @Test
+    void planDeSiigoSegunCoberturaYRegimen() {
+        String[] motivo = new String[1];
+        assertThat(ArmadorFacturaSiigo.plan("11", java.util.Set.of(), motivo)).isEqualTo("11");
+        assertThat(ArmadorFacturaSiigo.plan("01", java.util.Set.of("01", "02"), motivo)).isEqualTo("16");
+        assertThat(ArmadorFacturaSiigo.plan("01", java.util.Set.of("04"), motivo)).isEqualTo("17");
+        assertThat(ArmadorFacturaSiigo.plan("01", java.util.Set.of("01", "04"), motivo)).isNull();
+        assertThat(motivo[0]).contains("régimen");
+        assertThat(ArmadorFacturaSiigo.plan(null, java.util.Set.of(), motivo)).isNull();
+        assertThat(ArmadorFacturaSiigo.plan("16", java.util.Set.of(), motivo)).as("16 no es código RIPS").isNull();
+    }
+
+    @Test
+    void lasFacturasGuardadasSinSaludSonParticulares() {
+        var json = SiigoCliente.json();
+        DetalleFactura viejo = json.readValue("{\"fechaAtencion\":\"2026-11-28\",\"items\":[]}", DetalleFactura.class);
+
+        assertThat(viejo.saludOParticular()).isEqualTo(ArmadorFacturaSiigo.Salud.particular(LocalDate.of(2026, 11, 28)));
+    }
+
+    @Test
     void laLlaveDeIdempotenciaTiene32CaracteresYCambiaConElIntento() {
         FacturaElectronica f = new FacturaElectronica(UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, "{}", "{}",
                 false, UUID.randomUUID());

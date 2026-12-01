@@ -196,6 +196,15 @@ class SiigoCliente {
         return java.util.Base64.getMimeDecoder().decode(b64);
     }
 
+    /** GET /v1/invoices/{id}/xml: el XML de la factura (viene en base64 dentro del JSON). */
+    byte[] xmlFactura(String autorizacion, String id) {
+        String b64 = texto(get(autorizacion, "v1/invoices/" + URLEncoder.encode(id, StandardCharsets.UTF_8) + "/xml"), "base64");
+        if (b64 == null || b64.isBlank()) {
+            throw new SiigoException(200, null, "Siigo no devolvió el XML de la factura");
+        }
+        return java.util.Base64.getMimeDecoder().decode(b64);
+    }
+
     private static FacturaSiigo factura(JsonNode r) {
         JsonNode stamp = r.path("stamp");
         JsonNode errores = stamp.get("errors");

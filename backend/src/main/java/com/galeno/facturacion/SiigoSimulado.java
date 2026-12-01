@@ -157,7 +157,9 @@ class SiigoSimulado {
             }
         }
         Map<String, Object> cliente = (Map<String, Object>) f.get("customer");
-        String direccion = String.valueOf(((Map<String, Object>) cliente.get("address")).get("address"));
+        // Un cliente empresa (la EPS) va solo con su NIT: ya existe en Siigo
+        Map<String, Object> dir = (Map<String, Object>) cliente.get("address");
+        String direccion = dir == null ? "" : String.valueOf(dir.get("address"));
         if (direccion.contains("invalida")) {
             return error(400, "invalid_address", "The customer address is invalid");
         }
@@ -167,6 +169,9 @@ class SiigoSimulado {
         nueva.put("name", "FES-" + consecutivo.incrementAndGet());
         nueva.put("creada", java.time.Instant.now());
         nueva.put("rechazar", direccion.contains("rechazo"));
+        Map<String, Object> salud = (Map<String, Object>) f.getOrDefault("healthcare_company", Map.of());
+        nueva.put("desde", salud.getOrDefault("period_start", f.get("date")));
+        nueva.put("hasta", salud.getOrDefault("period_end", f.get("date")));
         facturas.put(id, nueva);
         if (llave != null) {
             porLlave.put(llave, id);
@@ -197,6 +202,36 @@ class SiigoSimulado {
                 + "trailer<</Root 1 0 R>>\n%%EOF\n";
         return ResponseEntity.ok(Map.of("id", id, "base64",
                 java.util.Base64.getEncoder().encodeToString(pdf.getBytes(java.nio.charset.StandardCharsets.US_ASCII))));
+    }
+
+    /**
+     * Un XML mínimo de factura (UBL) con lo que el lote de RIPS lee: número (sin guion, como el de la DIAN), período y
+     * NIT del emisor. El simulado no sabe el NIT del consultorio: va 900000000 (el RIPS avisará que no coincide).
+     */
+    @GetMapping("/v1/invoices/{id}/xml")
+    ResponseEntity<?> xml(@RequestHeader(name = "Authorization", required = false) String auth,
+                          @org.springframework.web.bind.annotation.PathVariable String id) {
+        if (!valido(auth)) {
+            return error(401, "unauthorized", "Invalid token");
+        }
+        Map<String, Object> f = facturas.get(id);
+        if (f == null) {
+            return error(404, "not_found", "Invoice not found");
+        }
+        String xml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+                         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+                         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2">
+                  <cbc:ID>%s</cbc:ID>
+                  <cac:InvoicePeriod><cbc:StartDate>%s</cbc:StartDate><cbc:EndDate>%s</cbc:EndDate></cac:InvoicePeriod>
+                  <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme>
+                    <cbc:CompanyID schemeID="7" schemeName="31">900000000</cbc:CompanyID>
+                  </cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+                </Invoice>
+                """.formatted(f.get("name").toString().replace("-", ""), f.get("desde"), f.get("hasta"));
+        return ResponseEntity.ok(Map.of("id", id, "cufe", "cufe-simulado", "base64",
+                java.util.Base64.getEncoder().encodeToString(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
     }
 
     private static Map<String, Object> respuesta(Map<String, Object> f) {

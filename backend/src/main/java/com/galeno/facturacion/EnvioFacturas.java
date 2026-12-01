@@ -50,8 +50,11 @@ class EnvioFacturas {
     private final SiigoService siigo;
     private final SiigoCliente cliente;
     private final TransactionTemplate tx;
+    private final FacturasLoteService lotes;
 
-    EnvioFacturas(FacturaElectronicaRepository facturas, SiigoService siigo, SiigoCliente cliente, TransactionTemplate tx) {
+    EnvioFacturas(FacturaElectronicaRepository facturas, SiigoService siigo, SiigoCliente cliente, TransactionTemplate tx,
+                  FacturasLoteService lotes) {
+        this.lotes = lotes;
         this.facturas = facturas;
         this.siigo = siigo;
         this.cliente = cliente;
@@ -113,7 +116,7 @@ class EnvioFacturas {
             }
             log.info("Factura electrónica {}: creada en Siigo como {} ({})", f.getId(), r.nombre(), r.estado());
             f.creada(r.id(), r.nombre(), Instant.now().plus(Duration.ofMinutes(1)));
-            aplicar(f, r);
+            aplicar(f, r, c);
         } catch (SiigoException e) {
             fallo(f, e.pasajero(), e.getMessage());
         } catch (ApiProblem e) {
@@ -124,7 +127,7 @@ class EnvioFacturas {
     private void consultar(FacturaElectronica f, SiigoConexion c) {
         try {
             FacturaSiigo r = siigo.conTokenCrudo(c, t -> cliente.consultarFactura(t, f.getSiigoId()));
-            aplicar(f, r);
+            aplicar(f, r, c);
             if (f.getEstado() == FacturaElectronica.Estado.EN_DIAN) {
                 programarConsulta(f, null);
             }
@@ -140,10 +143,13 @@ class EnvioFacturas {
     }
 
     /** Lo que dijo Siigo: aceptada (con CUFE), rechazada o todavía en proceso. */
-    private static void aplicar(FacturaElectronica f, FacturaSiigo r) {
+    private void aplicar(FacturaElectronica f, FacturaSiigo r, SiigoConexion c) {
         if (r.aceptada()) {
             f.aceptada(r.nombre(), r.cufe());
             log.info("Factura electrónica {}: aceptada por la DIAN", f.getId());
+            if (f.getLoteId() != null) {
+                lotes.cargarXml(f, c);
+            }
         } else if (r.rechazada()) {
             f.rechazada(r.nombre(), r.errores() == null ? null : "La DIAN rechazó la factura: " + r.errores());
             log.info("Factura electrónica {}: rechazada por la DIAN", f.getId());

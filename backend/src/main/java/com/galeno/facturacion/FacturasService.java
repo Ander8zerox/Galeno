@@ -5,10 +5,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ContentDisposition;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -121,10 +121,10 @@ public class FacturasService {
             if (f.getEstado() != FacturaElectronica.Estado.ERROR) {
                 throw ApiProblem.conflict("Solo se reintenta una factura con error");
             }
-            boolean otraVigente = facturas.findByAtencionIdForUpdate(f.getAtencionId()).stream()
-                    .anyMatch(x -> !x.getId().equals(id) && x.getEstado().vigente());
-            if (otraVigente) {
-                throw ApiProblem.conflict("La atención ya tiene otra factura");
+            var hermanas = f.getLoteId() != null ? facturas.findByLoteIdForUpdate(f.getLoteId())
+                    : facturas.findByAtencionIdForUpdate(f.getAtencionId());
+            if (hermanas.stream().anyMatch(x -> !x.getId().equals(id) && x.getEstado().vigente())) {
+                throw ApiProblem.conflict(f.getLoteId() != null ? "El lote ya tiene otra factura" : "La atención ya tiene otra factura");
             }
             f.reintentar();
             return vista(facturas.saveAndFlush(f));
@@ -227,7 +227,7 @@ public class FacturasService {
     }
 
     FacturaVista vista(FacturaElectronica f) {
-        return new FacturaVista(f.getId(), f.getAtencionId(), f.getEstado(), f.getTotal(), f.getNumero(), f.getCufe(),
+        return new FacturaVista(f.getId(), f.getAtencionId(), f.getLoteId(), f.getEstado(), f.getTotal(), f.getNumero(), f.getCufe(),
                 f.getError(), f.getCreadaEn(), f.getEnviadaEn(), f.getAceptadaEn(),
                 SiigoCliente.json().readValue(f.getCliente(), ClienteFactura.class));
     }
@@ -252,7 +252,7 @@ public class FacturasService {
     }
 
     /** @param error lo último que dijo Siigo o la DIAN (también en "En la DIAN" mientras se reintenta) */
-    public record FacturaVista(UUID id, UUID atencionId, FacturaElectronica.Estado estado, BigDecimal total,
+    public record FacturaVista(UUID id, UUID atencionId, UUID loteId, FacturaElectronica.Estado estado, BigDecimal total,
                                String numero, String cufe, String error, Instant creadaEn, Instant enviadaEn,
                                Instant aceptadaEn, ClienteFactura cliente) {
     }
