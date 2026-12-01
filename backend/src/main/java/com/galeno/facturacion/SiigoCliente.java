@@ -266,6 +266,9 @@ class SiigoCliente {
         if (status == 403) {
             return "El usuario de la API no tiene permiso en Siigo. La API solo está en los planes Premium, Emprendedor e Independiente.";
         }
+        if (status == 404) {
+            return "Siigo no encontró el documento: pudo eliminarse o anularse en Siigo Nube. Revíselo allí.";
+        }
         if (status == 429) {
             return "Siigo limita las consultas por minuto. Intente de nuevo en un momento.";
         }

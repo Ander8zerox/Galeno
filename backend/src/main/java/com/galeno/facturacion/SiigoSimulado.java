@@ -28,6 +28,15 @@ import io.swagger.v3.oas.annotations.Hidden;
 class SiigoSimulado {
 
     private final Map<String, Boolean> tokens = new ConcurrentHashMap<>();
+    private final com.galeno.shared.pdf.PdfRenderer pdfs;
+
+    SiigoSimulado(com.galeno.shared.pdf.PdfRenderer pdfs) {
+        this.pdfs = pdfs;
+    }
+
+    private static String escapar(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
 
     @PostMapping("/auth")
     ResponseEntity<?> auth(@RequestHeader(name = "Partner-Id", required = false) String partnerId,
@@ -195,13 +204,18 @@ class SiigoSimulado {
         if (!valido(auth)) {
             return error(401, "unauthorized", "Invalid token");
         }
-        if (!facturas.containsKey(id)) {
-            return error(404, "not_found", "Invoice not found");
-        }
-        String pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\n"
-                + "trailer<</Root 1 0 R>>\n%%EOF\n";
-        return ResponseEntity.ok(Map.of("id", id, "base64",
-                java.util.Base64.getEncoder().encodeToString(pdf.getBytes(java.nio.charset.StandardCharsets.US_ASCII))));
+        // Sin exigir que la factura exista: el simulado guarda en memoria y la olvida al reiniciar la API
+        Map<String, Object> f = facturas.get(id);
+        String nombre = f == null ? "(la API se reinició: el simulado ya no la recuerda)" : String.valueOf(f.get("name"));
+        String xhtml = """
+                <html><head><style>body { font-family: sans-serif; margin: 2cm; } h1 { font-size: 18pt; }
+                p { font-size: 11pt; } .aviso { color: #b00; }</style></head><body>
+                <h1>Factura electrónica de prueba</h1>
+                <p class="aviso">Documento generado por el Siigo simulado de Galenum (solo en desarrollo). No es una factura real.</p>
+                <p>Factura: %s</p><p>Id en Siigo: %s</p>
+                </body></html>
+                """.formatted(escapar(nombre), escapar(id));
+        return ResponseEntity.ok(Map.of("id", id, "base64", java.util.Base64.getEncoder().encodeToString(pdfs.render(xhtml))));
     }
 
     /**
