@@ -144,6 +144,54 @@ class SiigoClienteTest {
     }
 
     @Test
+    void creaLaFacturaConLlaveDeIdempotenciaYLeeElEstado() {
+        respuestas.put("/v1/invoices", new Object[] {201,
+                "{\"id\":\"abc-1\",\"name\":\"FES-12\",\"stamp\":{\"status\":\"Draft\",\"cufe\":null,\"errors\":null}}"});
+        var cuerpo = SiigoCliente.json().createObjectNode().put("date", "2026-11-30");
+
+        var r = cliente.crearFactura("Bearer t", cuerpo, "llave32");
+
+        assertThat(r.id()).isEqualTo("abc-1");
+        assertThat(r.nombre()).isEqualTo("FES-12");
+        assertThat(r.aceptada()).isFalse();
+        assertThat(r.rechazada()).isFalse();
+        assertThat(recibidas.getFirst().getRequestHeaders().getFirst("Idempotency-Key")).isEqualTo("llave32");
+        assertThat(cuerpos.getFirst()).contains("\"date\":\"2026-11-30\"");
+    }
+
+    @Test
+    void consultaAceptadaYRechazada() {
+        respuestas.put("/v1/invoices/abc-1", new Object[] {200,
+                "{\"id\":\"abc-1\",\"name\":\"FES-12\",\"stamp\":{\"status\":\"Accepted\",\"cufe\":\"cufe123\"}}"});
+        respuestas.put("/v1/invoices/abc-2", new Object[] {200,
+                "{\"id\":\"abc-2\",\"name\":\"FES-13\",\"stamp\":{\"status\":\"Rejected\",\"errors\":[\"Regla FAK24\"]}}"});
+
+        var aceptada = cliente.consultarFactura("Bearer t", "abc-1");
+        var rechazada = cliente.consultarFactura("Bearer t", "abc-2");
+
+        assertThat(aceptada.aceptada()).isTrue();
+        assertThat(aceptada.cufe()).isEqualTo("cufe123");
+        assertThat(rechazada.rechazada()).isTrue();
+        assertThat(rechazada.errores()).contains("FAK24");
+    }
+
+    @Test
+    void productosYPdf() {
+        respuestas.put("/v1/products?code=890201", new Object[] {200,
+                "{\"pagination\":{\"total_results\":1},\"results\":[{\"id\":\"p1\",\"code\":\"890201\"}]}"});
+        respuestas.put("/v1/products?code=232102", new Object[] {200, "{\"pagination\":{\"total_results\":0},\"results\":[]}"});
+        respuestas.put("/v1/products", new Object[] {201, "{\"id\":\"p2\",\"code\":\"232102\"}"});
+        respuestas.put("/v1/invoices/abc-1/pdf", new Object[] {200, "{\"id\":\"abc-1\",\"base64\":\"JVBERi0xLjQ=\"}"});
+
+        assertThat(cliente.productoExiste("Bearer t", "890201")).isTrue();
+        assertThat(cliente.productoExiste("Bearer t", "232102")).isFalse();
+        cliente.crearServicio("Bearer t", "232102", "Obturación dental con resina", 1253);
+        assertThat(cuerpos.get(2)).contains("\"account_group\":1253").contains("\"type\":\"Service\"")
+                .contains("\"tax_classification\":\"Excluded\"").contains("\"code\":\"232102\"");
+        assertThat(new String(cliente.pdfFactura("Bearer t", "abc-1"), StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4");
+    }
+
+    @Test
     void partnerIdInvalidoNoArranca() {
         assertThatThrownBy(() -> new SiigoCliente("http://x", "Galenum Salud", Duration.ofSeconds(1)))
                 .isInstanceOf(IllegalStateException.class);

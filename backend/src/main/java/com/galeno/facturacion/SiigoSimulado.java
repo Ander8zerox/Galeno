@@ -89,6 +89,131 @@ class SiigoSimulado {
                 Map.of("id", 5637, "name", "Crédito", "type", "Cartera", "active", true, "due_date", true)));
     }
 
+    @GetMapping("/v1/account-groups")
+    ResponseEntity<?> grupos(@RequestHeader(name = "Authorization", required = false) String auth) {
+        if (!valido(auth)) {
+            return error(401, "unauthorized", "Invalid token");
+        }
+        return ResponseEntity.ok(List.of(Map.of("id", 1253, "name", "Servicios de salud", "active", true),
+                Map.of("id", 1254, "name", "Productos", "active", true)));
+    }
+
+    // --- productos y facturas ---
+
+    private final Map<String, Map<String, Object>> productos = new ConcurrentHashMap<>();
+    /** id de Siigo → factura; llave de idempotencia → id. */
+    private final Map<String, Map<String, Object>> facturas = new ConcurrentHashMap<>();
+    private final Map<String, String> porLlave = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicInteger consecutivo = new java.util.concurrent.atomic.AtomicInteger(100);
+    /** Segundos hasta que la "DIAN" responde. */
+    static final long SEGUNDOS_DIAN = 20;
+
+    @GetMapping("/v1/products")
+    ResponseEntity<?> productos(@RequestHeader(name = "Authorization", required = false) String auth,
+                                @RequestParam(required = false) String code) {
+        if (!valido(auth)) {
+            return error(401, "unauthorized", "Invalid token");
+        }
+        List<Map<String, Object>> r = productos.values().stream().filter(p -> code == null || code.equals(p.get("code"))).toList();
+        return ResponseEntity.ok(Map.of("pagination", Map.of("page", 1, "page_size", 25, "total_results", r.size()), "results", r));
+    }
+
+    @PostMapping("/v1/products")
+    ResponseEntity<?> crearProducto(@RequestHeader(name = "Authorization", required = false) String auth,
+                                    @RequestBody Map<String, Object> p) {
+        if (!valido(auth)) {
+            return error(401, "unauthorized", "Invalid token");
+        }
+        if (p.get("account_group") == null) {
+            return error(400, "parameter_required", "The field account_group is required");
+        }
+        if (productos.containsKey((String) p.get("code"))) {
+            return error(400, "already_exists", "The code already exists");
+        }
+        Map<String, Object> nuevo = new java.util.HashMap<>(p);
+        nuevo.put("id", UUID.randomUUID().toString());
+        productos.put((String) p.get("code"), nuevo);
+        return ResponseEntity.status(201).body(nuevo);
+    }
+
+    /**
+     * Crea la factura "en proceso" (Draft); la "DIAN" la acepta a los {@link #SEGUNDOS_DIAN} s. Para probar errores:
+     * una dirección con "rechazo" la rechaza; con "invalida", Siigo responde 400.
+     */
+    @SuppressWarnings("unchecked")
+    @PostMapping("/v1/invoices")
+    ResponseEntity<?> crearFactura(@RequestHeader(name = "Authorization", required = false) String auth,
+                                   @RequestHeader(name = "Idempotency-Key", required = false) String llave,
+                                   @RequestBody Map<String, Object> f) {
+        if (!valido(auth)) {
+            return error(401, "unauthorized", "Invalid token");
+        }
+        if (llave != null && porLlave.containsKey(llave)) {
+            return ResponseEntity.status(201).body(respuesta(facturas.get(porLlave.get(llave))));
+        }
+        for (Map<String, Object> i : (List<Map<String, Object>>) f.get("items")) {
+            if (!productos.containsKey((String) i.get("code"))) {
+                return error(400, "invalid_code", "The product code " + i.get("code") + " doesn't exist");
+            }
+        }
+        Map<String, Object> cliente = (Map<String, Object>) f.get("customer");
+        String direccion = String.valueOf(((Map<String, Object>) cliente.get("address")).get("address"));
+        if (direccion.contains("invalida")) {
+            return error(400, "invalid_address", "The customer address is invalid");
+        }
+        String id = UUID.randomUUID().toString();
+        Map<String, Object> nueva = new java.util.HashMap<>();
+        nueva.put("id", id);
+        nueva.put("name", "FES-" + consecutivo.incrementAndGet());
+        nueva.put("creada", java.time.Instant.now());
+        nueva.put("rechazar", direccion.contains("rechazo"));
+        facturas.put(id, nueva);
+        if (llave != null) {
+            porLlave.put(llave, id);
+        }
+        return ResponseEntity.status(201).body(respuesta(nueva));
+    }
+
+    @GetMapping("/v1/invoices/{id}")
+    ResponseEntity<?> factura(@RequestHeader(name = "Authorization", required = false) String auth,
+                              @org.springframework.web.bind.annotation.PathVariable String id) {
+        if (!valido(auth)) {
+            return error(401, "unauthorized", "Invalid token");
+        }
+        Map<String, Object> f = facturas.get(id);
+        return f == null ? error(404, "not_found", "Invoice not found") : ResponseEntity.ok(respuesta(f));
+    }
+
+    @GetMapping("/v1/invoices/{id}/pdf")
+    ResponseEntity<?> pdf(@RequestHeader(name = "Authorization", required = false) String auth,
+                          @org.springframework.web.bind.annotation.PathVariable String id) {
+        if (!valido(auth)) {
+            return error(401, "unauthorized", "Invalid token");
+        }
+        if (!facturas.containsKey(id)) {
+            return error(404, "not_found", "Invoice not found");
+        }
+        String pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\n"
+                + "trailer<</Root 1 0 R>>\n%%EOF\n";
+        return ResponseEntity.ok(Map.of("id", id, "base64",
+                java.util.Base64.getEncoder().encodeToString(pdf.getBytes(java.nio.charset.StandardCharsets.US_ASCII))));
+    }
+
+    private static Map<String, Object> respuesta(Map<String, Object> f) {
+        boolean respondio = ((java.time.Instant) f.get("creada")).plusSeconds(SEGUNDOS_DIAN).isBefore(java.time.Instant.now());
+        Map<String, Object> stamp = new java.util.HashMap<>();
+        if (!respondio) {
+            stamp.put("status", "Draft");
+        } else if (Boolean.TRUE.equals(f.get("rechazar"))) {
+            stamp.put("status", "Rejected");
+            stamp.put("errors", "Regla FAK24: la dirección del adquiriente no es válida");
+        } else {
+            stamp.put("status", "Accepted");
+            stamp.put("cufe", "cufe-simulado-" + f.get("id").toString().replace("-", ""));
+        }
+        return Map.of("id", f.get("id"), "name", f.get("name"), "stamp", stamp);
+    }
+
     private boolean valido(String auth) {
         return auth != null && auth.startsWith("Bearer ") && tokens.containsKey(auth.substring(7));
     }

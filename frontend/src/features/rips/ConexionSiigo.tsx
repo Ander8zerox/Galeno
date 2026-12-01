@@ -84,7 +84,7 @@ function EstadoConexion({ conexion: c }: { conexion: Conexion }) {
     <div className="card stack-sm">
       <div className="row between">
         <h3>Cuenta de Siigo {c.lista ? <span className="badge badge-ok">Lista para facturar</span>
-          : <span className="badge">Falta elegir el tipo de factura</span>}</h3>
+          : <span className="badge">Falta elegir qué lleva cada factura</span>}</h3>
         <div className="row">
           <button className="btn-link" onClick={() => setCambiando(true)}>Cambiar credenciales</button>
           <button className="btn-link danger" onClick={() => setConfirmarSalida(true)}>Desconectar</button>
@@ -128,11 +128,12 @@ function Preferencias({ conexion: c }: { conexion: Conexion }) {
   });
   const [form, setForm] = useState({
     comprobanteId: c.comprobante?.id?.toString() ?? "", vendedorId: c.vendedor?.id?.toString() ?? "",
-    formaPagoId: c.formaPago?.id?.toString() ?? "",
+    formaPagoId: c.formaPago?.id?.toString() ?? "", grupoInventarioId: c.grupoInventario?.id?.toString() ?? "",
   });
   const guardar = useMutation({
     mutationFn: async () => unwrap(await api.PUT("/api/v1/rips/siigo/preferencias", {
-      body: { comprobanteId: Number(form.comprobanteId), vendedorId: Number(form.vendedorId), formaPagoId: Number(form.formaPagoId) },
+      body: { comprobanteId: Number(form.comprobanteId), vendedorId: Number(form.vendedorId), formaPagoId: Number(form.formaPagoId),
+        grupoInventarioId: Number(form.grupoInventarioId) },
     })),
     onSuccess: (n) => queryClient.setQueryData(CLAVE, n),
   });
@@ -174,6 +175,13 @@ function Preferencias({ conexion: c }: { conexion: Conexion }) {
               </select>
             </label>
           </div>
+          <label>Grupo de inventario
+            <select required value={form.grupoInventarioId} onChange={cambio("grupoInventarioId")}>
+              <option value="">—</option>
+              {catalogos.data.gruposInventario?.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+            </select>
+            <span className="muted small">Galenum crea en Siigo, en este grupo, los procedimientos (CUPS) que facture y que no existan, como servicios excluidos de IVA.</span>
+          </label>
           {guardar.error && <p className="alert alert-error">{guardar.error.message}</p>}
           {guardar.isSuccess && <p className="alert alert-ok">Guardado. La cuenta de Siigo quedó lista para facturar.</p>}
           <div><button className="btn" disabled={guardar.isPending}>Guardar</button></div>

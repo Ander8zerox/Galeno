@@ -57,6 +57,12 @@ class SiigoConexion {
     @Column(name = "forma_pago_nombre", length = 160)
     private String formaPagoNombre;
 
+    @Column(name = "grupo_inventario_id")
+    private Long grupoInventarioId;
+
+    @Column(name = "grupo_inventario_nombre", length = 160)
+    private String grupoInventarioNombre;
+
     @Column(name = "verificada_en")
     private Instant verificadaEn;
 
@@ -99,20 +105,28 @@ class SiigoConexion {
         this.ultimoError = mensaje == null ? null : mensaje.substring(0, Math.min(500, mensaje.length()));
     }
 
-    void preferencias(Long comprobanteId, String comprobanteNombre, Long vendedorId, String vendedorNombre,
-                      Long formaPagoId, String formaPagoNombre) {
-        this.comprobanteId = comprobanteId;
-        this.comprobanteNombre = comprobanteNombre;
-        this.vendedorId = vendedorId;
-        this.vendedorNombre = vendedorNombre;
-        this.formaPagoId = formaPagoId;
-        this.formaPagoNombre = formaPagoNombre;
+    void preferencias(Elegida comprobante, Elegida vendedor, Elegida formaPago, Elegida grupoInventario) {
+        this.comprobanteId = comprobante == null ? null : comprobante.id();
+        this.comprobanteNombre = comprobante == null ? null : comprobante.nombre();
+        this.vendedorId = vendedor == null ? null : vendedor.id();
+        this.vendedorNombre = vendedor == null ? null : vendedor.nombre();
+        this.formaPagoId = formaPago == null ? null : formaPago.id();
+        this.formaPagoNombre = formaPago == null ? null : formaPago.nombre();
+        this.grupoInventarioId = grupoInventario == null ? null : grupoInventario.id();
+        this.grupoInventarioNombre = grupoInventario == null ? null : grupoInventario.nombre();
         this.actualizadoEn = Instant.now();
     }
 
-    /** Lista para facturar: con credenciales verificadas y el tipo de factura, el vendedor y la forma de pago elegidos. */
+    record Elegida(long id, String nombre) {
+    }
+
+    /**
+     * Lista para facturar: credenciales verificadas y el tipo de factura, el vendedor, la forma de pago y el grupo de
+     * inventario elegidos.
+     */
     boolean lista() {
-        return verificadaEn != null && comprobanteId != null && vendedorId != null && formaPagoId != null;
+        return verificadaEn != null && comprobanteId != null && vendedorId != null && formaPagoId != null
+                && grupoInventarioId != null;
     }
 
     UUID getId() { return id; }
@@ -127,6 +141,8 @@ class SiigoConexion {
     String getVendedorNombre() { return vendedorNombre; }
     Long getFormaPagoId() { return formaPagoId; }
     String getFormaPagoNombre() { return formaPagoNombre; }
+    Long getGrupoInventarioId() { return grupoInventarioId; }
+    String getGrupoInventarioNombre() { return grupoInventarioNombre; }
     Instant getVerificadaEn() { return verificadaEn; }
     String getUltimoError() { return ultimoError; }
     Instant getActualizadoEn() { return actualizadoEn; }

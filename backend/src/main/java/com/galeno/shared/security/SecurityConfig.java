@@ -100,6 +100,9 @@ public class SecurityConfig {
                                 .hasAuthority(Permiso.RIPS_PACIENTE.name())
                         .requestMatchers(HttpMethod.GET, "/api/v1/rips/cobros/atenciones/**").hasAuthority(Permiso.HISTORIA_VER.name())
                         .requestMatchers("/api/v1/rips/cobros/atenciones/**").hasAuthority(Permiso.HISTORIA_REGISTRAR.name())
+                        // La factura electrónica de la atención, quien recibe o factura; la conexión con Siigo, quien
+                        // gestiona RIPS (cae en la regla siguiente)
+                        .requestMatchers("/api/v1/rips/facturas/**").hasAuthority(Permiso.RIPS_PACIENTE.name())
                         .requestMatchers("/api/v1/rips/**").hasAuthority(Permiso.RIPS_GESTIONAR.name())
                         .requestMatchers("/api/v1/formatos/consultorio/**").hasAuthority(Permiso.FORMATOS_GESTIONAR.name())
                         .requestMatchers(HttpMethod.GET, "/api/v1/formatos/**").hasAuthority(Permiso.HISTORIA_VER.name())

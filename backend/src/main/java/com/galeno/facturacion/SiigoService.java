@@ -3,7 +3,9 @@ package com.galeno.facturacion;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,13 +14,16 @@ import org.springframework.stereotype.Service;
 
 import com.galeno.facturacion.SiigoCliente.Comprobante;
 import com.galeno.facturacion.SiigoCliente.FormaPago;
+import com.galeno.facturacion.SiigoCliente.GrupoInventario;
 import com.galeno.facturacion.SiigoCliente.SiigoException;
 import com.galeno.facturacion.SiigoCliente.Token;
 import com.galeno.facturacion.SiigoCliente.Vendedor;
+import com.galeno.facturacion.SiigoConexion.Elegida;
 import com.galeno.modulos.Modulo;
 import com.galeno.modulos.ModulosService;
 import com.galeno.shared.security.AuthUser;
 import com.galeno.shared.security.CifradoSecretos;
+import com.galeno.shared.tenancy.TenantContext;
 import com.galeno.shared.web.ApiExceptionHandler.ApiProblem;
 
 /**
@@ -50,7 +55,7 @@ public class SiigoService {
         return vista(conexiones.findFirstBy().orElse(null));
     }
 
-    /** Guarda las credenciales solo si Siigo las acepta. Con otro usuario, se eligen de nuevo comprobante y vendedor. */
+    /** Guarda las credenciales solo si Siigo las acepta. Con otro usuario, se elige todo de nuevo. */
     public ConexionSiigo conectar(String usuario, String clave) {
         modulos.exigir(Modulo.RIPS);
         if (!cifrado.disponible()) {
@@ -59,13 +64,13 @@ public class SiigoService {
         }
         String u = usuario.trim();
         Token token = llamar(() -> siigo.autenticar(u, clave));
-        String contexto = contexto();
+        String contexto = TenantContext.get().toString();
         SiigoConexion c = conexiones.findFirstBy().orElse(null);
         if (c == null) {
             c = new SiigoConexion(u, cifrado.cifrar(clave, contexto));
         } else {
             if (!c.getUsuario().equalsIgnoreCase(u)) {
-                c.preferencias(null, null, null, null, null, null);
+                c.preferencias(null, null, null, null);
             }
             c.credenciales(u, cifrado.cifrar(clave, contexto));
         }
@@ -82,13 +87,14 @@ public class SiigoService {
         return vista(conexiones.findFirstBy().orElseThrow());
     }
 
-    /** Los tipos de factura de venta, los vendedores y las formas de pago de la cuenta de Siigo, para elegir. */
+    /** Tipos de factura de venta, vendedores, formas de pago y grupos de inventario de la cuenta de Siigo, para elegir. */
     public CatalogosSiigo catalogos() {
         modulos.exigir(Modulo.RIPS);
         SiigoConexion c = exigirConexion();
         List<Comprobante> comprobantes = conToken(c, siigo::comprobantes);
         List<Vendedor> vendedores = conToken(c, siigo::vendedores);
         List<FormaPago> formas = conToken(c, siigo::formasPago);
+        List<GrupoInventario> grupos = conToken(c, siigo::gruposInventario);
         return new CatalogosSiigo(
                 comprobantes.stream().filter(Comprobante::activo)
                         .sorted(Comparator.comparing(Comprobante::electronico).reversed())
@@ -96,11 +102,13 @@ public class SiigoService {
                 vendedores.stream().filter(Vendedor::activo)
                         .map(x -> new VendedorSiigo(x.id(), x.nombre(), x.correo())).toList(),
                 formas.stream().filter(FormaPago::activo)
-                        .map(x -> new FormaPagoSiigo(x.id(), x.nombre(), x.tipo())).toList());
+                        .map(x -> new FormaPagoSiigo(x.id(), x.nombre(), x.tipo())).toList(),
+                grupos.stream().filter(GrupoInventario::activo)
+                        .map(x -> new Elegido(x.id(), x.nombre())).toList());
     }
 
     /** Elige lo que lleva cada factura. Se valida contra la cuenta de Siigo: el comprobante debe ser electrónico. */
-    public ConexionSiigo preferencias(long comprobanteId, long vendedorId, long formaPagoId) {
+    public ConexionSiigo preferencias(long comprobanteId, long vendedorId, long formaPagoId, long grupoInventarioId) {
         CatalogosSiigo cat = catalogos();
         ComprobanteSiigo comprobante = cat.comprobantes().stream().filter(x -> x.id() == comprobanteId).findFirst()
                 .orElseThrow(() -> ApiProblem.badRequest("Ese tipo de factura no existe o no está activo en Siigo"));
@@ -112,8 +120,11 @@ public class SiigoService {
                 .orElseThrow(() -> ApiProblem.badRequest("Ese vendedor no existe o no está activo en Siigo"));
         FormaPagoSiigo forma = cat.formasPago().stream().filter(x -> x.id() == formaPagoId).findFirst()
                 .orElseThrow(() -> ApiProblem.badRequest("Esa forma de pago no existe o no está activa en Siigo"));
+        Elegido grupo = cat.gruposInventario().stream().filter(x -> x.id() == grupoInventarioId).findFirst()
+                .orElseThrow(() -> ApiProblem.badRequest("Ese grupo de inventario no existe o no está activo en Siigo"));
         SiigoConexion c = exigirConexion();
-        c.preferencias(comprobante.id(), comprobante.nombre(), vendedor.id(), vendedor.nombre(), forma.id(), forma.nombre());
+        c.preferencias(new Elegida(comprobante.id(), comprobante.nombre()), new Elegida(vendedor.id(), vendedor.nombre()),
+                new Elegida(forma.id(), forma.nombre()), new Elegida(grupo.id(), grupo.nombre()));
         return vista(conexiones.saveAndFlush(c));
     }
 
@@ -122,30 +133,51 @@ public class SiigoService {
         modulos.exigir(Modulo.RIPS);
         conexiones.findFirstBy().ifPresent(c -> {
             conexiones.delete(c);
-            log.info("Siigo: {} desconectó la cuenta del consultorio {}", AuthUser.current().id(), contexto());
+            log.info("Siigo: {} desconectó la cuenta del consultorio {}", AuthUser.current().id(), contexto(c));
         });
+    }
+
+    /** La conexión del consultorio actual, si está lista para facturar. */
+    Optional<SiigoConexion> lista() {
+        return conexiones.findFirstBy().filter(SiigoConexion::lista);
     }
 
     /** Llama a Siigo con el token vigente; si Siigo lo rechaza (401), pide otro una vez y reintenta. */
     <T> T conToken(SiigoConexion c, Function<String, T> llamada) {
+        return conTokenSinTraducir(c, llamada, true);
+    }
+
+    /**
+     * Como {@link #conToken} pero deja pasar el {@link SiigoException} (para el envío en segundo plano, que decide si
+     * reintentar). Un 401 después de renovar el token sí se traduce: las credenciales ya no sirven.
+     */
+    <T> T conTokenCrudo(SiigoConexion c, Function<String, T> llamada) {
+        return conTokenSinTraducir(c, llamada, false);
+    }
+
+    private <T> T conTokenSinTraducir(SiigoConexion c, Function<String, T> llamada, boolean traducir) {
         String autorizacion = tokenVigente(c);
         try {
             return llamada.apply(autorizacion);
         } catch (SiigoException e) {
             if (!e.accesoRechazado()) {
-                throw problema(e);
+                throw traducir ? problema(e) : e;
             }
         }
         String nuevo = renovar(c);
-        return llamar(() -> llamada.apply(nuevo));
+        try {
+            return llamada.apply(nuevo);
+        } catch (SiigoException e) {
+            throw traducir || e.accesoRechazado() ? problema(e) : e;
+        }
     }
 
     private String tokenVigente(SiigoConexion c) {
         if (c.getTokenCifrado() != null && c.getTokenVence() != null && c.getTokenVence().isAfter(Instant.now())) {
             try {
-                return cifrado.descifrar(c.getTokenCifrado(), contexto());
+                return cifrado.descifrar(c.getTokenCifrado(), contexto(c));
             } catch (IllegalStateException e) {
-                log.warn("Siigo: no se pudo descifrar el token guardado del consultorio {}; se pide otro", contexto());
+                log.warn("Siigo: no se pudo descifrar el token guardado del consultorio {}; se pide otro", contexto(c));
             }
         }
         return renovar(c);
@@ -155,7 +187,7 @@ public class SiigoService {
     private String renovar(SiigoConexion c) {
         String clave;
         try {
-            clave = cifrado.descifrar(c.getClaveCifrada(), contexto());
+            clave = cifrado.descifrar(c.getClaveCifrada(), contexto(c));
         } catch (IllegalStateException e) {
             throw ApiProblem.conflict("La clave guardada de Siigo ya no se puede leer: escríbala de nuevo");
         }
@@ -168,7 +200,7 @@ public class SiigoService {
             conexiones.saveAndFlush(c);
             throw problema(e);
         }
-        c.token(cifrado.cifrar(token.autorizacion(), contexto()), token.vence());
+        c.token(cifrado.cifrar(token.autorizacion(), contexto(c)), token.vence());
         conexiones.saveAndFlush(c);
         return token.autorizacion();
     }
@@ -178,7 +210,7 @@ public class SiigoService {
                 .orElseThrow(() -> ApiProblem.notFound("El consultorio aún no conectó su cuenta de Siigo"));
     }
 
-    private <T> T llamar(java.util.function.Supplier<T> llamada) {
+    private static <T> T llamar(Supplier<T> llamada) {
         try {
             return llamada.get();
         } catch (SiigoException e) {
@@ -194,36 +226,41 @@ public class SiigoService {
         return new ApiProblem(status, e.getMessage());
     }
 
-    private static String contexto() {
-        return AuthUser.current().tenantId().toString();
+    /** El id del consultorio: va como dato autenticado del cifrado (lo cifrado no sirve en otro consultorio). */
+    private static String contexto(SiigoConexion c) {
+        return (c.getTenantId() != null ? c.getTenantId() : TenantContext.get()).toString();
     }
 
     private ConexionSiigo vista(SiigoConexion c) {
         if (c == null) {
-            return new ConexionSiigo(false, cifrado.disponible(), null, null, null, null, null, null, false);
+            return new ConexionSiigo(false, cifrado.disponible(), null, null, null, null, null, null, null, false);
         }
         return new ConexionSiigo(true, cifrado.disponible(), c.getUsuario(), c.getVerificadaEn(), c.getUltimoError(),
-                c.getComprobanteId() == null ? null : new Elegido(c.getComprobanteId(), c.getComprobanteNombre()),
-                c.getVendedorId() == null ? null : new Elegido(c.getVendedorId(), c.getVendedorNombre()),
-                c.getFormaPagoId() == null ? null : new Elegido(c.getFormaPagoId(), c.getFormaPagoNombre()),
-                c.lista());
+                elegido(c.getComprobanteId(), c.getComprobanteNombre()), elegido(c.getVendedorId(), c.getVendedorNombre()),
+                elegido(c.getFormaPagoId(), c.getFormaPagoNombre()),
+                elegido(c.getGrupoInventarioId(), c.getGrupoInventarioNombre()), c.lista());
+    }
+
+    private static Elegido elegido(Long id, String nombre) {
+        return id == null ? null : new Elegido(id, nombre);
     }
 
     /**
      * Nunca lleva la clave ni el token.
      *
      * @param cifradoDisponible falso: Galenum no tiene la clave de cifrado configurada y no se pueden guardar credenciales
-     * @param lista             credenciales verificadas y tipo de factura, vendedor y forma de pago elegidos
+     * @param lista             credenciales verificadas y tipo de factura, vendedor, forma de pago y grupo elegidos
      */
     public record ConexionSiigo(boolean conectada, boolean cifradoDisponible, String usuario, Instant verificadaEn,
-                                String ultimoError, Elegido comprobante, Elegido vendedor, Elegido formaPago, boolean lista) {
+                                String ultimoError, Elegido comprobante, Elegido vendedor, Elegido formaPago,
+                                Elegido grupoInventario, boolean lista) {
     }
 
     public record Elegido(long id, String nombre) {
     }
 
     public record CatalogosSiigo(List<ComprobanteSiigo> comprobantes, List<VendedorSiigo> vendedores,
-                                 List<FormaPagoSiigo> formasPago) {
+                                 List<FormaPagoSiigo> formasPago, List<Elegido> gruposInventario) {
     }
 
     public record ComprobanteSiigo(long id, String codigo, String nombre, String prefijo, boolean electronico) {

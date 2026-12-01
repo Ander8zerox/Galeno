@@ -74,7 +74,7 @@ public class PacienteController {
     /** {@code alergias} y {@code antecedentes} van en null para quien no tiene permiso de historia clínica. */
     public record PacienteResponse(UUID id, String tipoDocumento, String numeroDocumento, String nombres,
                                    String apellidos, LocalDate fechaNacimiento, int edad, String sexo,
-                                   String telefono, String email, String alergias, String antecedentes,
+                                   String telefono, String email, String direccion, String alergias, String antecedentes,
                                    boolean datosIncompletos, boolean sinCorreosCitas, String correoRechazado,
                                    Responsable responsable, boolean gestante, boolean discapacidad,
                                    AutorizacionDatos autorizacionDatos) {
@@ -86,7 +86,7 @@ public class PacienteController {
         /** @param correoRechazado por qué no se le pueden enviar correos (rebotó o se quejó); null si no hay problema */
         static PacienteResponse of(Paciente p, boolean clinicos, String correoRechazado) {
             return new PacienteResponse(p.getId(), p.getTipoDocumento(), p.getNumeroDocumento(), p.getNombres(),
-                    p.getApellidos(), p.getFechaNacimiento(), p.edad(), p.getSexo(), p.getTelefono(), p.getEmail(),
+                    p.getApellidos(), p.getFechaNacimiento(), p.edad(), p.getSexo(), p.getTelefono(), p.getEmail(), p.getDireccion(),
                     clinicos ? p.getAlergias() : null, clinicos ? p.getAntecedentes() : null, p.isDatosIncompletos(),
                     p.isSinCorreosCitas(), correoRechazado,
                     p.getResponsableNombre() == null ? null : new Responsable(p.getResponsableNombre(), p.getResponsableParentesco(),

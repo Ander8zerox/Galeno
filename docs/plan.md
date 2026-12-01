@@ -330,7 +330,8 @@ cita. Faltaría:
     pruebas de Siigo.
     - ✅ Entrega 1, conexión por consultorio (30 de noviembre de 2026): credenciales cifradas, token de 24 h y
       elección del tipo de factura, el vendedor y la forma de pago.
-    - Entrega 2: factura particular desde la atención (SS-SinAporte), envío en segundo plano y consulta del CUFE.
+    - ✅ Entrega 2, factura particular desde la atención (30 de noviembre de 2026): SS-SinAporte, CUPS creados como
+      servicios, envío en segundo plano con llave de idempotencia, consulta del CUFE y PDF.
     - Entrega 3: factura a EPS desde el lote de RIPS.
 - **Interoperabilidad de la historia clínica (IHCE)** del Ministerio: el RIPS ya trae `codigoVIDA` (el id de la
   atención en la IHCE), que será obligatorio cuando el sistema entre en operación. Seguir su calendario.

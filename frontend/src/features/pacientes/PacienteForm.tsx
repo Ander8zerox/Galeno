@@ -90,7 +90,7 @@ function errorEdad(tipo: string, edad: number | null): string | null {
 
 const VACIO: PacienteRequest = {
   tipoDocumento: "CC", numeroDocumento: "", nombres: "", apellidos: "", fechaNacimiento: "", sexo: "F",
-  telefono: "", email: "", sinCorreosCitas: false, sinCorreo: false,
+  telefono: "", email: "", direccion: "", sinCorreosCitas: false, sinCorreo: false,
   responsableNombre: "", responsableParentesco: "", responsableTipoDocumento: "CC", responsableNumeroDocumento: "",
   responsableTelefono: "", gestante: false, discapacidad: false, autorizaDatos: false, medioAutorizacion: "",
 };
@@ -101,7 +101,7 @@ function desde(p: Paciente): PacienteRequest {
     // Un paciente importado de RIPS trae nombres de relleno: el formulario arranca vacío para escribir los reales
     nombres: p.datosIncompletos ? "" : p.nombres!, apellidos: p.datosIncompletos ? "" : p.apellidos!,
     fechaNacimiento: p.fechaNacimiento!, sexo: p.sexo!, telefono: p.telefono ?? "", email: p.email ?? "",
-    sinCorreosCitas: !!p.sinCorreosCitas,
+    direccion: p.direccion ?? "", sinCorreosCitas: !!p.sinCorreosCitas,
     responsableNombre: p.responsable?.nombre ?? "", responsableParentesco: p.responsable?.parentesco ?? "",
     responsableTipoDocumento: p.responsable?.tipoDocumento ?? "CC",
     responsableNumeroDocumento: p.responsable?.numeroDocumento ?? "", responsableTelefono: p.responsable?.telefono ?? "",
@@ -227,6 +227,9 @@ export function PacienteForm({ paciente, inicial, onGuardado, onCancelar }: {
           El paciente no tiene correo
         </label>
       </div>
+      <Campo label="Dirección" error={errores.direccion}>
+        <input value={form.direccion ?? ""} onChange={set("direccion")} maxLength={256} placeholder="Calle 10 # 20-30, barrio" />
+      </Campo>
       {paciente?.correoRechazado && (form.email ?? "").trim().toLowerCase() === (paciente.email ?? "").toLowerCase() && (
         <p className="alert alert-warn small wide">
           Esta dirección rechazó los correos: {paciente.correoRechazado} Corríjala. Si está seguro de que es correcta,

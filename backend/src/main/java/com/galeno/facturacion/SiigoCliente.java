@@ -125,6 +125,101 @@ class SiigoCliente {
         return lista;
     }
 
+    /** GET /v1/account-groups: los grupos de inventario (Siigo los exige para crear productos y servicios). */
+    List<GrupoInventario> gruposInventario(String autorizacion) {
+        List<GrupoInventario> lista = new ArrayList<>();
+        for (JsonNode g : get(autorizacion, "v1/account-groups")) {
+            lista.add(new GrupoInventario(g.path("id").asLong(), texto(g, "name"), g.path("active").asBoolean(true)));
+        }
+        return lista;
+    }
+
+    record GrupoInventario(long id, String nombre, boolean activo) {
+    }
+
+    /** GET /v1/products?code=…: si el producto o servicio existe en Siigo. */
+    boolean productoExiste(String autorizacion, String codigo) {
+        JsonNode r = get(autorizacion, "v1/products?code=" + URLEncoder.encode(codigo, StandardCharsets.UTF_8));
+        for (JsonNode p : r.path("results")) {
+            if (codigo.equalsIgnoreCase(texto(p, "code"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * POST /v1/products: un servicio de salud, excluido de IVA (Estatuto Tributario, art. 476 num. 1), sin inventario.
+     * El nombre va recortado a 100 caracteres (límite de Siigo).
+     */
+    void crearServicio(String autorizacion, String codigo, String nombre, long grupoInventario) {
+        String n = nombre == null || nombre.isBlank() ? codigo : nombre.strip();
+        var cuerpo = JSON.createObjectNode()
+                .put("code", codigo)
+                .put("name", n.length() > 100 ? n.substring(0, 100) : n)
+                .put("account_group", grupoInventario)
+                .put("type", "Service")
+                .put("stock_control", false)
+                .put("active", true)
+                .put("tax_classification", "Excluded");
+        post(autorizacion, "v1/products", cuerpo, null);
+    }
+
+    /** Lo que Siigo dice de una factura. {@code estado}: Draft, Accepted, Rejected u otro (en proceso). */
+    record FacturaSiigo(String id, String nombre, String estado, String cufe, String errores) {
+
+        boolean aceptada() {
+            return "Accepted".equalsIgnoreCase(estado);
+        }
+
+        boolean rechazada() {
+            return "Rejected".equalsIgnoreCase(estado);
+        }
+    }
+
+    /** POST /v1/invoices con {@code Idempotency-Key}: un reintento con la misma llave no crea otra factura. */
+    FacturaSiigo crearFactura(String autorizacion, JsonNode factura, String llave) {
+        return factura(post(autorizacion, "v1/invoices", factura, llave));
+    }
+
+    /** GET /v1/invoices/{id}: el estado ante la DIAN y el CUFE. */
+    FacturaSiigo consultarFactura(String autorizacion, String id) {
+        return factura(get(autorizacion, "v1/invoices/" + URLEncoder.encode(id, StandardCharsets.UTF_8)));
+    }
+
+    /** GET /v1/invoices/{id}/pdf: el PDF (viene en base64 dentro del JSON). */
+    byte[] pdfFactura(String autorizacion, String id) {
+        String b64 = texto(get(autorizacion, "v1/invoices/" + URLEncoder.encode(id, StandardCharsets.UTF_8) + "/pdf"), "base64");
+        if (b64 == null || b64.isBlank()) {
+            throw new SiigoException(200, null, "Siigo no devolvió el PDF de la factura");
+        }
+        return java.util.Base64.getMimeDecoder().decode(b64);
+    }
+
+    private static FacturaSiigo factura(JsonNode r) {
+        JsonNode stamp = r.path("stamp");
+        JsonNode errores = stamp.get("errors");
+        String error = errores == null || errores.isNull() ? null
+                : errores.isString() ? errores.asString() : errores.toString();
+        return new FacturaSiigo(texto(r, "id"), texto(r, "name"), texto(stamp, "status"), texto(stamp, "cufe"),
+                error == null || error.isBlank() ? null : error);
+    }
+
+    private JsonNode post(String autorizacion, String ruta, JsonNode cuerpo, String llave) {
+        HttpRequest.Builder b = HttpRequest.newBuilder(base.resolve(ruta))
+                .header("Authorization", autorizacion)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(cuerpo)));
+        if (llave != null) {
+            b.header("Idempotency-Key", llave);
+        }
+        return enviar(b, false);
+    }
+
+    static JsonMapper json() {
+        return JSON;
+    }
+
     private JsonNode get(String autorizacion, String ruta) {
         return enviar(HttpRequest.newBuilder(base.resolve(ruta)).header("Authorization", autorizacion).GET(), false);
     }
@@ -215,6 +310,11 @@ class SiigoCliente {
         /** El token ya no sirve (vencido, usuario bloqueado o clave restablecida). */
         boolean accesoRechazado() {
             return status == 401;
+        }
+
+        /** Vale la pena reintentar más tarde con la misma petición: no hubo respuesta, Siigo falló o pidió esperar. */
+        boolean pasajero() {
+            return status == 0 || status == 408 || status == 429 || status >= 500;
         }
     }
 }

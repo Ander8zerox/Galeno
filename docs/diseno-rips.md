@@ -751,3 +751,40 @@ de un consultorio real (factura electrónica, sector salud y API activos) y corr
 - Pendiente de comprobar con la empresa real: el formato exacto del encabezado `Authorization` (la documentación
   muestra `<token>`; se envía `Bearer <token>`, el `token_type` que devuelve `/auth`) y el error de `/auth` con
   credenciales malas (se trata 400 o 401 como credenciales rechazadas).
+
+### Cómo quedó la entrega 2: factura particular desde la atención (30 de noviembre de 2026)
+
+- **En la atención firmada**, tarjeta "Factura electrónica" para quien recibe o factura (RIPS_PACIENTE), si la cuenta
+  de Siigo está lista. Se puede facturar si el pagador de la atención es **Particular** (sin pagador no se supone
+  particular: un paciente de EPS quedaría facturado a él), hay procedimientos con valor y no tiene otra factura
+  vigente. Las de EPS y convenios se facturarán desde el lote de RIPS (entrega 3).
+- **El formulario** muestra los procedimientos y el total, y el cliente: por defecto el paciente, con la dirección,
+  el teléfono y el correo de su ficha (la ficha tiene dirección desde V47) y el municipio de sus datos RIPS; lo que
+  falte, de su última factura. Si la última fue a nombre de otra persona, se sugiere esa persona. Al emitir a nombre
+  del paciente, la dirección, el teléfono y el correo escritos llenan los que su ficha tenía vacíos (nunca
+  reemplazan uno existente; un teléfono o correo con otro formato que el de la ficha no se guarda). Se puede facturar a nombre de otra persona (el responsable,
+  cuando el documento del paciente no lo recibe Siigo: MS, AS, CN, NV, SI, CD). La dirección y el municipio son
+  obligatorios (Siigo los exige para crear el cliente). Opción de que Siigo envíe la factura al correo.
+- **Lo que se envía** (`ArmadorFacturaSiigo`): `POST /v1/invoices` con el comprobante, el vendedor y la forma de pago
+  elegidos, fecha de hoy (la electrónica no admite fecha anterior), el cliente creado en la misma llamada
+  (`person_type` Person, `id_type` según el documento: CC 13, TI 12, RC 11, CE 22, PA 41, PE 47, PT 48, SC 89,
+  DE 42; ciudad = código DANE), un ítem por procedimiento (CUPS, descripción, cantidad, valor) y `healthcare_company`
+  SS-SinAporte con período = fecha de la atención, modalidad 04 (evento), cobertura 15 y motivo sin contrato 07.
+- **Los CUPS como servicios**: antes de la factura, los códigos que no existan en Siigo (`GET /v1/products?code=`) se
+  crean (`POST /v1/products`) como servicio excluido de IVA, sin inventario, en el **grupo de inventario** elegido en
+  la conexión (nuevo campo de la configuración: Siigo lo exige para crear productos).
+- **Tabla `facturas_electronicas`** (V46): estado, total, cliente e ítems enviados (JSON), número, CUFE, error,
+  intento y llamadas. Estados: Enviando → En la DIAN → Aceptada o Rechazada; Error si Siigo no la creó.
+- **Envío en segundo plano** (`EnvioFacturas`, cada 5 s): toma las pendientes con `for update skip locked` y las
+  aparta 5 minutos (dos instancias no toman la misma; si una se cae, se retoman). `Idempotency-Key` = id de la
+  factura + intento: un reenvío por falta de respuesta no duplica. Sin respuesta, Siigo caído o límite por minuto:
+  reintenta a 1, 2, 5, 10, 30 minutos, 1, 2 y 4 horas, y luego queda en Error. Si Siigo rechaza los datos (4xx),
+  queda en Error con su mensaje; "Reintentar" la vuelve a la cola con un intento (y una llave) nuevo.
+- **Consulta del CUFE**: `GET /v1/invoices/{id}` cada minuto los primeros 10 y luego cada 15, hasta 48 horas; después
+  queda "En la DIAN" con el aviso de revisarla en Siigo Nube. Rechazada: se corrige y reenvía desde Siigo Nube.
+- **PDF**: `GET /api/v1/rips/facturas/{id}/pdf`, solo con la factura aceptada (lo trae de Siigo en el momento).
+- La pantalla consulta el estado cada 3 s mientras la factura está en curso, también en segundo plano.
+- Pendiente de comprobar con la empresa real: que Siigo cree el cliente desde la factura sin `fiscal_responsibilities`
+  (para persona natural toma R-99-PN), el valor real de `stamp.status` mientras la DIAN responde (aquí todo lo que
+  no sea Accepted o Rejected es "en proceso"), la forma de `stamp.errors` y si `items.description` respeta la
+  descripción enviada (depende de la configuración de Siigo Nube).

@@ -56,7 +56,7 @@ public class SiigoController {
 
     @PutMapping("/preferencias")
     public ConexionSiigo preferenciasSiigo(@Valid @RequestBody PreferenciasSiigo r) {
-        return servicio.preferencias(r.comprobanteId(), r.vendedorId(), r.formaPagoId());
+        return servicio.preferencias(r.comprobanteId(), r.vendedorId(), r.formaPagoId(), r.grupoInventarioId());
     }
 
     @DeleteMapping
@@ -70,6 +70,6 @@ public class SiigoController {
     }
 
     public record PreferenciasSiigo(@NotNull @Positive Long comprobanteId, @NotNull @Positive Long vendedorId,
-                                    @NotNull @Positive Long formaPagoId) {
+                                    @NotNull @Positive Long formaPagoId, @NotNull @Positive Long grupoInventarioId) {
     }
 }
