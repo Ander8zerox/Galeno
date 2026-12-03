@@ -91,12 +91,43 @@ public class LotesController {
         if (archivo.getSize() > FacturaXml.MAX_BYTES) {
             throw com.galeno.shared.web.ApiExceptionHandler.ApiProblem.badRequest("El XML de la factura pesa más de 5 MB");
         }
-        return lotes.cargarXml(id, archivo.getBytes());
+        return lotes.cargarXml(id, archivo.getBytes(), archivo.getOriginalFilename());
+    }
+
+    /** El XML de la factura tal como se cargó, para subirlo al MUV con el JSON. */
+    @GetMapping("/{id}/xml")
+    public ResponseEntity<byte[]> descargarXml(@PathVariable UUID id) {
+        Archivo a = lotes.descargarXml(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_XML)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(a.nombre(), StandardCharsets.UTF_8).build().toString())
+                .body(a.contenido());
+    }
+
+    /**
+     * Lo que dijo el validador del Ministerio (MUV) del lote generado: el CUV escrito, el archivo de resultado del
+     * validador, o los dos.
+     */
+    @PostMapping(path = "/{id}/muv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public LoteRipsVista registrarMuv(@PathVariable UUID id, @RequestPart(name = "cuv", required = false) String cuv,
+                                      @RequestPart(name = "resultado", required = false) MultipartFile resultado)
+            throws IOException {
+        if (resultado != null && resultado.getSize() > ResultadoValidador.MAX_BYTES) {
+            throw com.galeno.shared.web.ApiExceptionHandler.ApiProblem.badRequest("El resultado del validador pesa más de 5 MB");
+        }
+        return lotes.registrarMuv(id, cuv, resultado == null || resultado.isEmpty() ? null : resultado.getBytes());
+    }
+
+    /** Si se registró por error. */
+    @DeleteMapping("/{id}/muv")
+    public LoteRipsVista quitarMuv(@PathVariable UUID id) {
+        return lotes.quitarMuv(id);
     }
 
     @DeleteMapping("/{id}/xml")
     public LoteRipsVista quitarXml(@PathVariable UUID id) {
-        return lotes.cargarXml(id, null);
+        return lotes.cargarXml(id, null, null);
     }
 
     /** Guarda el JSON tal cual y bloquea las atenciones. Con problemas que el Ministerio rechazaría, responde 400. */

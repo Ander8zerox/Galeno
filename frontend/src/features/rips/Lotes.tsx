@@ -6,6 +6,7 @@ import { BotonArchivo } from "../historia/Documentos";
 import { pesos } from "./modulos";
 import { FacturaLote } from "./FacturaLote";
 import { NotasLote } from "./Notas";
+import { ReglasMuv, ValidacionMuv } from "./ValidacionMuv";
 import { usePagadores } from "./pagadores";
 import { nombrePropio, useReferencia } from "./referencias";
 
@@ -57,7 +58,11 @@ function ListaLotes({ onAbrir }: { onAbrir: (id: string) => void }) {
                   <td>{fecha(l.desde)} a {fecha(l.hasta)}</td>
                   <td>{l.sinFactura ? <span className="muted">Sin factura{l.numeroEnvio ? ` · envío ${l.numeroEnvio}` : ""}</span> : l.numeroFactura ?? <span className="muted">—</span>}</td>
                   <td>{l.atenciones}</td>
-                  <td><span className={`badge ${ESTADO[l.estado!][1]}`}>{ESTADO[l.estado!][0]}</span></td>
+                  <td>
+                    <span className={`badge ${ESTADO[l.estado!][1]}`}>{ESTADO[l.estado!][0]}</span>
+                    {l.muv === "VALIDADO" && <> <span className="badge badge-ok">CUV</span></>}
+                    {l.muv === "RECHAZADO" && <> <span className="badge badge-danger">Rechazado por el MUV</span></>}
+                  </td>
                   <td><button className="btn-link" onClick={() => onAbrir(l.id!)}>Abrir</button></td>
                 </tr>
               ))}
@@ -176,6 +181,8 @@ function DetalleLote({ id, onVolver }: { id: string; onVolver: () => void }) {
         {l.atenciones?.map((a) => <FilaAtencion key={a.id} lote={l} atencion={a} onCambio={poner} />)}
       </div>
 
+      {!borrador && <ValidacionMuv lote={l} onCambio={poner} />}
+
       {!borrador && !l.sinFactura && <NotasLote loteId={l.id!} activo={l.estado === "GENERADO"} />}
 
       <div className={`card row between ${borrador ? "acciones-atencion" : ""}`}>
@@ -190,13 +197,12 @@ function DetalleLote({ id, onVolver }: { id: string; onVolver: () => void }) {
         ) : (
           <div className="row">
             {l.estado === "GENERADO" && <BotonArchivo ruta={`/api/v1/rips/lotes/${id}/json`} nombre={archivo} className="btn">Descargar JSON del lote</BotonArchivo>}
-            <button className="btn btn-secondary" disabled title="El envío al Ministerio (MUV) llega en la siguiente fase">Enviar al Ministerio</button>
-            {l.estado === "GENERADO" && !anulando && <button className="btn-link danger" onClick={() => setAnulando(true)}>Anular lote</button>}
+            {l.estado === "GENERADO" && l.xmlArchivo && <BotonArchivo ruta={`/api/v1/rips/lotes/${id}/xml`} nombre={`Factura_${l.numeroFactura}.xml`} className="btn btn-secondary">Descargar XML de la factura</BotonArchivo>}
+            {l.estado === "GENERADO" && l.muv?.estado !== "VALIDADO" && !anulando && <button className="btn-link danger" onClick={() => setAnulando(true)}>Anular lote</button>}
           </div>
         )}
         {(generar.error || eliminar.error || anular.error) && <span className="field-error">{(generar.error ?? eliminar.error ?? anular.error)!.message}</span>}
       </div>
-      {l.estado === "GENERADO" && <p className="muted small">El envío al Ministerio (MUV) llega en la siguiente fase. Mientras tanto, descargue el JSON y cárguelo en el MUV con el XML de la factura.</p>}
       {anulando && (
         <form className="card stack-sm" onSubmit={(e) => { e.preventDefault(); anular.mutate(); }}>
           <label>Motivo de la anulación
@@ -234,7 +240,7 @@ function Factura({ lote: l, onCambio }: { lote: Lote; onCambio: (l: Lote) => voi
     mutationFn: async () => unwrap(await api.DELETE("/api/v1/rips/lotes/{id}/xml", { params: { path: { id: l.id! } } })),
     onSuccess: onCambio,
   });
-  if (!borrador) return <p className="small">Factura <strong>{l.numeroFactura}</strong>{l.xml && " · XML cruzado"}</p>;
+  if (!borrador) return <p className="small">Factura <strong>{l.numeroFactura}</strong>{l.xml && " · XML cruzado"}{l.muv?.estado === "VALIDADO" && " · validada por el Ministerio"}</p>;
   const error = guardar.error ?? subir.error ?? quitar.error;
   return (
     <div className="stack-sm">
@@ -323,7 +329,7 @@ function FilaAtencion({ lote: l, atencion: a, onCambio }: { lote: Lote; atencion
     onSuccess: onCambio,
   });
   const hallazgos = a.hallazgos ?? [];
-  const rechazos = hallazgos.filter((h) => h.nivel === "RECHAZO").length;
+  const rechazos = hallazgos.filter((h) => h.nivel === "RECHAZO").length + (a.muv ?? []).filter((r) => r.clase === "RECHAZADO").length;
   return (
     <div className={`card stack-sm ${rechazos ? "con-rechazo" : ""}`}>
       <div className="row between">
@@ -342,6 +348,7 @@ function FilaAtencion({ lote: l, atencion: a, onCambio }: { lote: Lote; atencion
       </div>
       <ul className="small">{a.servicios?.map((s, i) => <li key={i}>{s}</li>)}</ul>
       {!!hallazgos.length && <ListaHallazgos hallazgos={hallazgos} atencion={a} />}
+      {!!a.muv?.length && <ReglasMuv reglas={a.muv} />}
       {ajustando && <AjustesAtencion lote={l} atencion={a} onCambio={(r) => { onCambio(r); setAjustando(false); }} />}
       {quitar.error && <span className="field-error">{quitar.error.message}</span>}
     </div>

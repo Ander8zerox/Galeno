@@ -36,6 +36,9 @@ class Lote {
 
     enum Estado { BORRADOR, GENERADO, ANULADO }
 
+    /** VALIDADO: el MUV dio el CUV. RECHAZADO: no pasó alguna regla; se anula, se corrige y se genera otro. */
+    enum EstadoMuv { VALIDADO, RECHAZADO }
+
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
@@ -86,6 +89,27 @@ class Lote {
     @JdbcTypeCode(SqlTypes.LONGVARCHAR)
     @Column(length = 16_777_215)
     private String json;
+
+    /** Lo que respondió el validador del Ministerio (MUV), registrado por el consultorio. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "muv_estado", length = 20)
+    private EstadoMuv muvEstado;
+
+    @Column(length = 96)
+    private String cuv;
+
+    @Column(name = "muv_fecha", length = 40)
+    private String muvFecha;
+
+    @JdbcTypeCode(SqlTypes.LONGVARCHAR)
+    @Column(name = "muv_reglas", length = 16_777_215)
+    private String muvReglas;
+
+    @Column(name = "muv_registrado_por")
+    private UUID muvRegistradoPor;
+
+    @Column(name = "muv_registrado_en")
+    private Instant muvRegistradoEn;
 
     @Column(name = "creado_por", nullable = false, updatable = false)
     private UUID creadoPor;
@@ -188,12 +212,49 @@ class Lote {
         if (estado == Estado.ANULADO) {
             throw ApiProblem.conflict("El lote ya está anulado");
         }
+        if (muvEstado == EstadoMuv.VALIDADO) {
+            throw ApiProblem.conflict("El Ministerio ya validó este lote (tiene CUV): la factura se corrige con notas. Si el "
+                    + "CUV se registró por error, quítelo primero");
+        }
         this.estado = Estado.ANULADO;
         this.motivoAnulacion = motivo;
         this.anuladoPor = usuarioId;
         this.anuladoEn = Instant.now();
         this.actualizadoEn = anuladoEn;
         atenciones.forEach(LoteAtencion::liberar);
+    }
+
+    /**
+     * Lo que respondió el MUV. Solo con el lote generado: es el JSON guardado el que se valida.
+     *
+     * @param cuv solo si lo validó
+     */
+    void registrarMuv(EstadoMuv resultado, String cuv, String fecha, String reglas, UUID usuarioId) {
+        if (estado != Estado.GENERADO) {
+            throw ApiProblem.conflict(estado == Estado.BORRADOR ? "Genere el RIPS antes de registrar lo que dijo el Ministerio"
+                    : "El lote está anulado");
+        }
+        this.muvEstado = resultado;
+        this.cuv = resultado == EstadoMuv.VALIDADO ? cuv : null;
+        this.muvFecha = fecha;
+        this.muvReglas = reglas;
+        this.muvRegistradoPor = usuarioId;
+        this.muvRegistradoEn = Instant.now();
+        this.actualizadoEn = muvRegistradoEn;
+    }
+
+    /** Si se registró por error (otro lote, otro CUV). */
+    void quitarMuv() {
+        if (estado != Estado.GENERADO || muvEstado == null) {
+            throw ApiProblem.conflict("El lote no tiene un resultado del Ministerio registrado");
+        }
+        this.muvEstado = null;
+        this.cuv = null;
+        this.muvFecha = null;
+        this.muvReglas = null;
+        this.muvRegistradoPor = null;
+        this.muvRegistradoEn = null;
+        tocar();
     }
 
     void exigirBorrador() {
@@ -271,5 +332,29 @@ class Lote {
 
     List<LoteAtencion> getAtenciones() {
         return atenciones;
+    }
+
+    EstadoMuv getMuvEstado() {
+        return muvEstado;
+    }
+
+    String getCuv() {
+        return cuv;
+    }
+
+    String getMuvFecha() {
+        return muvFecha;
+    }
+
+    String getMuvReglas() {
+        return muvReglas;
+    }
+
+    UUID getMuvRegistradoPor() {
+        return muvRegistradoPor;
+    }
+
+    Instant getMuvRegistradoEn() {
+        return muvRegistradoEn;
     }
 }

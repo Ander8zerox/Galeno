@@ -816,7 +816,7 @@ de un consultorio real (factura electrónica, sector salud y API activos) y corr
 - El Siigo simulado devuelve un XML mínimo con NIT 900000000 (no conoce el del consultorio): en local, el lote avisa
   que el NIT de la factura no coincide. Con Siigo real el XML trae el NIT del consultorio.
 
-## Fase 3: envío al MUV y CUV (diseño, 2 de diciembre de 2026; sin implementar)
+## Fase 3: envío al MUV y CUV (diseño, 2 de diciembre de 2026; entrega 1 hecha)
 
 Hoy el consultorio descarga el JSON del lote, lo lleva con el XML de la factura al validador del Ministerio (MUV) y
 obtiene allá el **CUV**, el código que el pagador exige para recibir la factura. Esta fase hace ese envío desde
@@ -976,3 +976,24 @@ Capitación y acuerdos de voluntades quedan para cuando Galenum maneje esas moda
   el `Invoice`. El MUV exige el AttachedDocument; si Siigo no lo da, el consultorio lo descarga de Siigo Nube y lo
   sube al lote.
 - **Con el usuario:** opción A, B o C; no guardar la clave de SISPRO (propuesto) o guardarla cifrada.
+
+### Cómo quedó la entrega 1: el CUV registrado a mano (2 de diciembre de 2026)
+
+- **XML original:** el lote guarda el archivo de la factura tal como se cargó (a mano o desde Siigo) en
+  `rips_lote_xml` (V49), aparte del lote para no leerlo al listar. "Descargar XML de la factura" lo entrega con su
+  nombre. Los lotes cargados antes solo tienen los datos leídos, no el archivo. Se guardó en la base, como el JSON,
+  y no en el bucket de documentos que proponía el diseño: pesa hasta 5 MB y viaja con el lote.
+- **"Validación del Ministerio (MUV)"** en el lote generado, para RIPS_GESTIONAR:
+  - Los pasos (descargar el JSON y el XML, validarlos en el MUV) y un formulario con el CUV (96 hexadecimales, se
+    guarda en minúsculas) y, opcional, el archivo de resultado del validador (`ResultadoValidador`: la respuesta del
+    numeral 8.13 del manual v4.3, sin importar mayúsculas en los campos).
+  - Si van los dos, deben coincidir; el resultado debe ser de la factura del lote (o del envío, sin factura).
+  - **Validado:** el lote muestra el CUV, la fecha de radicación y quién lo registró, la lista de lotes la marca "CUV"
+    y el lote ya no se anula (se corrige con notas).
+  - **Rechazado:** las reglas quedan guardadas (`muv_reglas`) y cada una aparece en su atención: `usuarios[i]` es el
+    paciente del JSON guardado y la fecha y hora del servicio señalado, la atención. Lo de la factura o el XML va en el
+    lote. Se anula, se corrige y se genera otro, o se registra un nuevo resultado si solo cambió el XML.
+  - "Quitar lo registrado" por si fue un error.
+- API: `POST /api/v1/rips/lotes/{id}/muv` (multipart: `cuv` y/o `resultado`), `DELETE /api/v1/rips/lotes/{id}/muv`
+  y `GET /api/v1/rips/lotes/{id}/xml`.
+- Pendiente: las notas (cada una tiene su propio CUV) y el envío automático (entregas 2 a 4).
