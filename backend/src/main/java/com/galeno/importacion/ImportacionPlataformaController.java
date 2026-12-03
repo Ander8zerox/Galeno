@@ -69,7 +69,7 @@ public class ImportacionPlataformaController {
                 El equipo de soporte de Galenum cargó el historial de %s: %d pacientes y %d atenciones quedaron en revisión.
 
                 Nada entra todavía a las historias clínicas. Para terminar, entre a Importar historias, revise los pacientes \
-                y pulse Confirmar:
+                y pulse «Importar»:
 
                 %s/importar/%s
 
