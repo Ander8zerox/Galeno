@@ -115,7 +115,7 @@ public class ImportacionController {
         importacion.descartar(id);
     }
 
-    private static ArchivoSubido leer(MultipartFile f) {
+    static ArchivoSubido leer(MultipartFile f) {
         try {
             return new ArchivoSubido(f.getOriginalFilename() == null ? "archivo" : f.getOriginalFilename(), f.getBytes());
         } catch (IOException e) {

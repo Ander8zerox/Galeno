@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import createClient, { type Middleware } from "openapi-fetch";
-import { ApiError, expectOk, unwrap, type Schemas } from "../api/client";
+import { ApiError, expectOk, problema, unwrap, type Schemas } from "../api/client";
 import type { paths } from "../api/schema";
 import { ESTADO_SUSCRIPCION, pesos } from "./SuscripcionPage";
 import { ESTADO_PARTNER, TablaComisiones } from "./PartnerApp";
@@ -228,7 +228,7 @@ function Consultorios() {
   );
 }
 
-type Accion = "cortesia" | "suspender" | "pago" | "partner" | null;
+type Accion = "cortesia" | "suspender" | "pago" | "partner" | "historial" | null;
 
 function FilaConsultorio({ consultorio: c }: { consultorio: Consultorio }) {
   const queryClient = useQueryClient();
@@ -277,7 +277,7 @@ function FilaConsultorio({ consultorio: c }: { consultorio: Consultorio }) {
         {s.motivoSuspension && ` · Suspendido: ${s.motivoSuspension}`}
         {!!s.descuentoPorcentaje && ` · Referido (${s.descuentoPorcentaje} % de descuento)`}
       </div>
-      {accion ? (
+      {accion === "historial" ? <CargarHistorial consultorioId={id} onCerrar={() => setAccion(null)} /> : accion ? (
         <form className="row" onSubmit={(e) => { e.preventDefault(); ejecutar.mutate(); }}>
           {accion === "partner" && <label>Código del partner<input value={codigoPartner} onChange={(e) => setCodigoPartner(e.target.value.toUpperCase())} required maxLength={20} /></label>}
           {accion === "cortesia" && <label>Días<input type="number" min={1} max={366} value={dias} onChange={(e) => setDias(e.target.value)} required className="campo-corto" /></label>}
@@ -300,6 +300,7 @@ function FilaConsultorio({ consultorio: c }: { consultorio: Consultorio }) {
           <button className="btn btn-secondary" onClick={() => setAccion("pago")}>Registrar pago recibido</button>
           <button className="btn btn-secondary" onClick={() => setAccion("cortesia")}>Regalar días</button>
           <button className="btn btn-secondary" onClick={() => setAccion("partner")}>Asignar partner</button>
+          <button className="btn btn-secondary" onClick={() => setAccion("historial")}>Cargar historial</button>
           {s.estado === "SUSPENDIDA" && s.motivoSuspension
             ? <button className="btn btn-secondary" disabled={reactivar.isPending} onClick={() => reactivar.mutate()}>Reactivar</button>
             : <button className="btn-link danger" onClick={() => setAccion("suspender")}>Suspender…</button>}
@@ -504,7 +505,7 @@ const ACCION: Record<string, string> = {
   INGRESO: "Ingresó", APROBAR_PAGO: "Aprobó un pago", RECHAZAR_PAGO: "Rechazó un pago", REGISTRAR_PAGO: "Registró un pago",
   VER_COMPROBANTE: "Vio un comprobante", REGALAR_DIAS: "Regaló días", SUSPENDER: "Suspendió", REACTIVAR: "Reactivó",
   CAMBIAR_PLAN: "Cambió un plan", CAMBIAR_DATOS_PAGO: "Cambió los datos de pago",
-  QUITAR_CORREO_SUPRIMIDO: "Desbloqueó un correo",
+  QUITAR_CORREO_SUPRIMIDO: "Desbloqueó un correo", CARGAR_HISTORIAL: "Cargó un historial para revisión",
 };
 
 /**
@@ -551,6 +552,49 @@ function CorreosSuprimidos() {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Soporte sube la plantilla de importación a nombre del consultorio. El lote queda en revisión y lo confirma el
+ * consultorio; aquí solo se ven los totales, no el contenido clínico.
+ */
+function CargarHistorial({ consultorioId, onCerrar }: { consultorioId: string; onCerrar: () => void }) {
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const subir = useMutation({
+    mutationFn: async () => {
+      const datos = new FormData();
+      datos.append("archivo", archivo!);
+      const res = await fetch(`/api/v1/plataforma/consultorios/${consultorioId}/importaciones/plantilla`, {
+        method: "POST", body: datos, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (res.status === 401) alSalir();
+      if (!res.ok) throw await problema(res);
+      return (await res.json()) as Schemas["LoteVista"];
+    },
+  });
+  const lote = subir.data;
+  return (
+    <div className="stack">
+      <p className="muted small">
+        Suba la plantilla de Galenum (.xlsx) que llenó con el consultorio. Queda en revisión: el consultorio la revisa y la
+        confirma en Importar historias, y a sus administradores les llega un correo. Usted solo ve los totales.
+      </p>
+      {lote ? (
+        <div className="alert alert-ok">
+          En revisión: {lote.pacientes} pacientes y {lote.atenciones} atenciones
+          {!!lote.errores && `, ${lote.errores} con errores`}{!!lote.omitidos && ` (${lote.omitidos} filas vacías u omitidas)`}.
+          Se avisó a los administradores.
+          {!!lote.erroresArchivo?.length && <ul>{lote.erroresArchivo.map((e) => <li key={e}>{e}</li>)}</ul>}
+        </div>
+      ) : (
+        <form className="row" onSubmit={(e) => { e.preventDefault(); subir.mutate(); }}>
+          <input type="file" accept=".xlsx" aria-label="Plantilla de importación" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} required />
+          <button className="btn" disabled={!archivo || subir.isPending}>{subir.isPending ? "Leyendo la plantilla…" : "Subir para revisión"}</button>
+        </form>
+      )}
+      {subir.error && <p className="alert alert-error">{subir.error.message}</p>}
+      <div><button type="button" className="btn-link" onClick={onCerrar}>{lote ? "Cerrar" : "Cancelar"}</button></div>
+    </div>
   );
 }
 

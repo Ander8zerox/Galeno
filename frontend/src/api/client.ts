@@ -45,7 +45,7 @@ function mensajeSinDetalle(status: number): string {
   return status === 429 ? "Demasiadas solicitudes seguidas. Espere un momento e intente de nuevo." : "Error inesperado";
 }
 
-async function problema(res: Response): Promise<ApiError> {
+export async function problema(res: Response): Promise<ApiError> {
   const p = (await res.json().catch(() => ({}))) as { detail?: string; errores?: Record<string, string> };
   return new ApiError(res.status, p.detail ?? mensajeSinDetalle(res.status), p.errores);
 }
