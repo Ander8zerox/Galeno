@@ -155,6 +155,7 @@ consultorio de particulares para saber qué hizo y cuánto cobró. Por eso:
      número de nota.
 3. **Envío al MUV** (en espera, ver la decisión 5). Con las credenciales del consultorio ante el Ministerio: enviar el
    lote, guardar el CUV o los rechazos y mostrarlos por atención. Hasta entonces, el botón aparece deshabilitado.
+   Diseño del 2 de diciembre de 2026 en "Fase 3: envío al MUV y CUV".
 4. **Factura electrónica desde Galenum** (opcional). Integración con un proveedor tecnológico autorizado por la DIAN.
    Mientras tanto, el consultorio sigue con su facturador y Galenum le da el RIPS listo.
 
@@ -814,3 +815,164 @@ de un consultorio real (factura electrónica, sector salud y API activos) y corr
 - Tabla `facturas_electronicas` (V48): `lote_id`; atención y paciente opcionales.
 - El Siigo simulado devuelve un XML mínimo con NIT 900000000 (no conoce el del consultorio): en local, el lote avisa
   que el NIT de la factura no coincide. Con Siigo real el XML trae el NIT del consultorio.
+
+## Fase 3: envío al MUV y CUV (diseño, 2 de diciembre de 2026; sin implementar)
+
+Hoy el consultorio descarga el JSON del lote, lo lleva con el XML de la factura al validador del Ministerio (MUV) y
+obtiene allá el **CUV**, el código que el pagador exige para recibir la factura. Esta fase hace ese envío desde
+Galenum. Ahora es más útil que en noviembre: con la fase 4 el XML de la factura ya sale de Siigo y llega solo al lote.
+
+### Qué dice el Ministerio (verificado el 2 de diciembre de 2026)
+
+Fuentes leídas: "Manual de consumo API-Docker FEV-RIPS v4.3" (FEVRM001, noviembre de 2025), "Documento para consumo
+de API FEV-RIPS" v1.0 (octubre de 2023) y "Guía instalación API Docker FEV-RIPS" v1.0 (septiembre de 2023), en
+`minsalud.gov.co/sites/rid/.../RIDE/DE/OT/`. Son anteriores a la Res. 948 de 2026; el cuerpo `rips` es el mismo JSON
+del Documento Técnico 1 que ya genera Galenum.
+
+- **Solución tipo B:** una API REST que el facturador instala en su infraestructura (no hay Swagger). La guía arma
+  dos contenedores: **SQL Server 2022** (`mcr.microsoft.com/mssql/server:2022-latest`, con un script y un respaldo
+  `.bak` de la base `FevsRipsApix` que entrega el Ministerio) y la **API en .NET 7** (`FVE.WebAPI.dll`, carpeta
+  `FVE1`). Requisitos: doble núcleo, 2 a 4 GB de RAM y 20 GB de disco. La API llama a su vez al Ministerio.
+- **Autenticación:** `POST /api/Auth/LoginSISPRO` con
+  `{"persona":{"identificacion":{"tipo":"CC","numero":"…"}},"clave":"…","nit":"…","tipoUsuario":"RE"}`: la persona
+  registrada en SISPRO (representante o delegado), su clave y el NIT del obligado a facturar. `tipoUsuario` es
+  opcional: RE (representante de entidad), PIN, PINx y PIE (variantes de profesional independiente según si su
+  documento coincide con el NIT). Devuelve un token Bearer (el manual no dice su vigencia).
+- **Envíos** (`POST /api/PaquetesFevRips/…`, cuerpo `{"rips": {…}, "xmlFevFile": "<base64>"}`, gzip recomendado
+  sobre 50 MB):
+  - `CargarFevRips`: factura con su RIPS. `xmlFevFile` es el **AttachedDocument** de la factura (el que entrega la
+    DIAN con la validación), no solo el `Invoice`.
+  - `CargarNC`, `CargarND`, `CargarNotaAjuste`: notas con su RIPS y su XML.
+  - `CargarNCTotal` y `CargarNCAcuerdoVoluntades`: solo el XML (`rips: null`).
+  - `CargarRipsSinFactura`: RIPS con `tipoNota: "RS"` y `xmlFevFile: ""`.
+  - `CargarCapitaInicial`, `CargarCapitaPeriodo`, `CargarCapitaFinal`, `CargarNCCapita`: capitación (no aplica aún).
+- **Respuesta** (igual para todos): `ResultState` (true si pasó), `ProcesoId`, `NumFactura`,
+  `CodigoUnicoValidacion` (el **CUV, 96 caracteres hexadecimales**, solo si pasó), `FechaRadicacion`, `Ambiente`
+  (`DockerTest`, `DockerStage` o `DockerProd`), `Modulo`, `ModalidadPago`, `PeriodoAtencion` y
+  `ResultadosValidacion[]` con `Clase` (`RECHAZADO` o `NOTIFICACION`), `Codigo` (p. ej. `RVC019`), `Descripcion`,
+  `Observaciones`, `PathFuente` (p. ej. `usuarios[1].servicios.consultas[0].codConsulta`) y `Fuente` (RIPS o XML).
+  Es síncrona: el resultado llega en la misma llamada.
+- **Consultas:** `POST /api/ConsultasFevRips/ConsultarCUV` (sin token; pensada para los pagadores) devuelve el
+  resumen de un CUV; `POST /api/PaquetesFevRips/RecuperarCUV` (con token) devuelve otra vez la respuesta de un CUV
+  ya generado. Las dos piden el CUV: no hay consulta por número de factura.
+
+### Dónde correr la API del Ministerio
+
+La EC2 de Galenum es ARM (t4g.small, 2 GB) y la imagen de SQL Server solo existe para x86-64; además la API pide
+hasta 4 GB. No cabe en la instancia actual. Opciones:
+
+| | Opción | Costo aprox. | A favor | En contra |
+|---|---|---|---|---|
+| A | **API del Ministerio en la nube** (un proyecto de terceros usa `https://fevrips.sispro.gov.co/fevrips-api`, con un ambiente *stage*) | US$0 | Sin servidores ni SQL Server, siempre actualizada | No está en los manuales oficiales que leímos: confirmarlo con el Ministerio antes de depender de ella |
+| B | **EC2 x86 aparte** (t3a.medium, 4 GB, subred privada, solo alcanzable desde la API) con SQL Server Express (gratis) y la API del Ministerio | ~US$30 al mes | Es lo que el manual describe | Un servidor más que mantener; .NET 7 ya no tiene soporte de Microsoft (por eso, sin acceso público); hay que conseguir el paquete (`FVE1`, script y `.bak`) del Ministerio |
+| C | **Sin integración:** el consultorio valida en el MUV como hoy y en Galenum pega el CUV y sube el resultado | US$0 | Sirve ya, sin depender de nada | Sigue siendo un paso manual fuera de Galenum |
+
+**Propuesta:** hacer C como primera entrega (útil desde ya y la base de las demás) y, en paralelo, preguntar al
+Ministerio por A. Solo si A no existe, B.
+
+#### Evaluación de la opción A (2 de diciembre de 2026)
+
+El objetivo es que Galenum se encargue de todo, así que A es la opción preferida. Lo comprobado, sin credenciales:
+
+- **La API central existe y responde** en `https://fevrips.sispro.gov.co/fevrips-api/api/…`, con las mismas rutas
+  del manual de la tipo B:
+  - `Auth/LoginSISPRO` responde a un cuerpo vacío con `{"token":null,"login":false,"registrado":false,"errors":[…]}`
+    y pide `Nit`, `Clave`, `Persona` y **`AppVersion`**, un campo que el manual no menciona.
+  - `PaquetesFevRips/CargarFevRips` y `CargarRipsSinFactura` responden 401 (piden el token).
+  - `ConsultasFevRips/ConsultarCUV` responde sin token, como dice el manual.
+  - `RecuperarCUV` no existe ahí (404).
+- **Es, con toda probabilidad, el servicio al que llaman la solución tipo A (cliente/servidor) y la tipo B:** las
+  guías piden abrir el firewall hacia `fevrips.sispro.gov.co` (producción) y `stage-fevrips.sispro.gov.co` (pruebas).
+- **El ambiente de pruebas no es público:** `stage-fevrips.sispro.gov.co` no resuelve desde internet.
+- Un software odontológico de terceros (proyecto abierto en GitHub) ya radica contra esa URL con `LoginSISPRO`.
+
+Lo que falta, y solo lo puede responder el Ministerio (soporte de SISPRO / FEV-RIPS):
+
+1. **Si está permitido** que un software consuma la API central directamente. La Res. 948 (art. 17) habla de
+   soluciones "que el facturador instala en su infraestructura"; usar la central sin la tipo B puede no estar
+   autorizado aunque funcione.
+2. **Qué va en `AppVersion`**, que hoy pone la aplicación del Ministerio; sin el valor correcto el login falla, y si
+   el Ministerio publica una versión nueva podría exigir actualizarlo.
+3. **Cómo probar:** sin ambiente de pruebas público, el primer envío sería en producción, con una factura real de un
+   consultorio. Preguntar si dan acceso a *stage*.
+4. **Si hay un límite** de envíos por NIT o por origen (todas las peticiones saldrían de la IP de Galenum, en nombre
+   de muchos consultorios).
+
+Riesgos de A aunque el Ministerio no la prohíba: no está documentada para uso directo, así que puede cambiar sin
+aviso (una ruta o el `AppVersion`) y dejar a todos los consultorios sin envío hasta que Galenum se ajuste. Para
+mitigarlo, el cliente se escribe contra las rutas del manual con la URL base configurable: si la central se cierra,
+la misma integración apunta a una tipo B propia (opción B) sin cambiar el código.
+
+**Decisión propuesta:** A como camino principal, con la URL configurable y B como respaldo. Antes de programar las
+entregas 2 a 4, enviar al Ministerio las cuatro preguntas. La entrega 1 (C) se puede hacer mientras responden y se
+reutiliza entera.
+
+Una instalación debería servir a todos los consultorios, porque cada envío va con el token de su propio NIT; se
+confirma en la primera prueba.
+
+### Credenciales de SISPRO
+
+Son de una persona (el representante o un delegado del consultorio), no de una aplicación, y con ellas se radica
+ante el Ministerio.
+
+- **Propuesta: no guardar la clave.** Galenum la pide al tocar "Enviar al Ministerio", inicia sesión en ese momento y
+  descarta la clave; solo guarda, cifrado y mientras sirva, el token, para que el envío en segundo plano y sus
+  reintentos lo usen. Se envía un lote al mes por pagador, así que escribirla cada vez no es una carga.
+- Se guardan (sin cifrar, no son secretos) el tipo y número de documento de la persona, el NIT y el `tipoUsuario`,
+  en la pestaña RIPS > Prestador.
+- Alternativa: guardarla cifrada como la clave de Siigo (`CifradoSecretos`). Permite envíos sin nadie presente, pero
+  Galenum quedaría con la clave personal de alguien ante el Ministerio; exigiría consentimiento expreso y un cambio en
+  la política de datos.
+
+### Flujo propuesto (opciones A o B)
+
+1. **Requisitos del lote:** generado, con su RIPS y con el **XML original** de la factura. Hoy el lote solo guarda los
+   datos leídos del XML (número, NIT, período, pagos moderadores), no el archivo: hay que guardarlo (bucket de
+   documentos, como los adjuntos) al cargarlo a mano o desde Siigo. Igual para las notas.
+2. **"Enviar al Ministerio"** (RIPS_GESTIONAR): pide la clave de SISPRO, inicia sesión y crea un envío `ENVIANDO`.
+3. **Envío en segundo plano**, como `EnvioFacturas`: el MUV puede tardar más que el corte de 30 s de CloudFront.
+   Estados: `ENVIANDO`, `VALIDADO` (con CUV), `RECHAZADO` (con los resultados) y `ERROR` (no se pudo hablar con el
+   MUV; se reintenta con espera y luego "Reintentar").
+4. **Resultado por atención:** cada `PathFuente` (`usuarios[i].servicios.consultas[j]…`) se traduce a la atención y
+   al paciente del lote (Galenum armó ese JSON y sabe el orden). Los `RECHAZADO` se muestran como errores con dónde
+   corregirlos; las `NOTIFICACION` como avisos.
+5. **Con CUV:** el lote muestra el CUV y la fecha de radicación, y permite descargar el paquete para radicar al
+   pagador (RIPS, XML y resultado del MUV). Desde ahí el lote no se anula: se corrige con notas, que se envían igual
+   (`CargarNC`, `CargarND`, `CargarNotaAjuste`, `CargarNCTotal`) y reciben su propio CUV.
+6. **Rechazado:** se corrige (paciente, prestador, cobro…), se vuelve a generar el RIPS y se envía de nuevo. Cada
+   intento queda en el historial del lote.
+7. **RIPS sin factura** (particulares): `CargarRipsSinFactura` con su número de envío.
+
+**Duplicados:** si un envío queda en duda (se cortó la conexión), no hay consulta por número de factura. Se reenvía,
+y hay que comprobar en el ambiente de pruebas qué responde el MUV a una factura ya validada (si devuelve el CUV o
+un rechazo por duplicado).
+
+### Modelo
+
+- `rips_envios_muv`: consultorio, lote o nota, módulo (`FacturaElectronica`, `NotaCredito`, …), intento, estado,
+  `proceso_id`, CUV, fecha de radicación, ambiente, resultados (JSON), error, quién y cuándo.
+- `rips_prestadores`: persona de SISPRO (tipo y número de documento) y `tipoUsuario`.
+- Token de SISPRO cifrado, atado al consultorio, con su vencimiento.
+- Archivo XML original en el lote y en la nota (llave del objeto en el bucket).
+
+### Entregas
+
+1. **CUV manual (opción C):** guardar el XML original; en el lote generado, "Registrar CUV": pegar el CUV (96
+   hexadecimales) y, opcional, subir el JSON de resultado del validador, que se muestra por atención como en el
+   punto 4. Desde ahí el lote queda validado y no se anula. Sin dependencias externas.
+2. **Conexión con SISPRO:** según la opción A o B (en B, la infraestructura con Terraform), datos de la persona en
+   Prestador y "Probar conexión" (iniciar sesión).
+3. **Envío del lote:** `CargarFevRips` y `CargarRipsSinFactura` en segundo plano, con resultados por atención.
+4. **Notas:** `CargarNC`, `CargarNCTotal`, `CargarND` y `CargarNotaAjuste`.
+
+Capitación y acuerdos de voluntades quedan para cuando Galenum maneje esas modalidades (fase E, contratos).
+
+### Por confirmar antes de las entregas 2 a 4
+
+- **Con el Ministerio (soporte de SISPRO):** si existe la API en la nube (opción A) y su ambiente de pruebas; si no,
+  cómo se obtiene el paquete de la tipo B y su versión vigente con la Res. 948; si una instalación atiende varios NIT;
+  vigencia del token; respuesta ante una factura ya validada.
+- **Con Siigo:** si `GET /v1/invoices/{id}/xml` entrega el **AttachedDocument** (con la validación de la DIAN) o solo
+  el `Invoice`. El MUV exige el AttachedDocument; si Siigo no lo da, el consultorio lo descarga de Siigo Nube y lo
+  sube al lote.
+- **Con el usuario:** opción A, B o C; no guardar la clave de SISPRO (propuesto) o guardarla cifrada.
