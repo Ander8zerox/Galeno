@@ -92,7 +92,9 @@ export function AtencionPage() {
     queryFn: async () => unwrap(await api.GET("/api/v1/pacientes/{id}", { params: { path: { id: pacienteId! } } })),
   });
 
-  if (atencion.isLoading) return <p className="muted">Cargando…</p>;
+  // El editor toma los datos una sola vez al abrir: espera la versión del servidor y no la copia en memoria de una
+  // visita anterior (si no, al volver a entrar mostraba lo que había antes de guardar el borrador)
+  if (atencion.isLoading || (!atencion.isFetchedAfterMount && atencion.isFetching)) return <p className="muted">Cargando…</p>;
   if (atencion.error || !atencion.data) return <p className="alert alert-error">{atencion.error?.message ?? "Atención no encontrada"}</p>;
   const a = atencion.data;
   const p = paciente.data;
@@ -177,6 +179,7 @@ function EditorAtencion({ atencion, paciente }: { atencion: Atencion; paciente?:
         },
       })),
     onSuccess: (a) => {
+      queryClient.setQueryData(["atencion", atencion.id], a);
       setVersion(a.version ?? version);
       setBase(JSON.stringify({ f: form, d: dx, p: procedimientos, c: acompanante, e: encuentro, o: ordenes, r: factores }));
       setBaseRespuestas(respuestas);
