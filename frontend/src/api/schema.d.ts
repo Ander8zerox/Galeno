@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/sispro/persona": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["personaSispro"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/siigo/preferencias": {
         parameters: {
             query?: never;
@@ -751,6 +767,22 @@ export interface paths {
         put?: never;
         post: operations["reportar"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/sispro/sesion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sesionSispro"];
+        delete: operations["cerrarSesionSispro"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2100,6 +2132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/sispro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["conexionSispro"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/siigo": {
         parameters: {
             query?: never;
@@ -3139,6 +3187,24 @@ export interface components {
             cantidad?: number;
             valorUnitario?: number;
             descuento?: number;
+        };
+        PersonaSispro: {
+            tipoDocumento: string;
+            numeroDocumento: string;
+        };
+        ConexionSispro: {
+            tipoDocumento?: string;
+            numeroDocumento?: string;
+            nit?: string;
+            tipoUsuario?: string;
+            conSesion?: boolean;
+            /** Format: date-time */
+            sesionVence?: string;
+            /** Format: date-time */
+            verificadaEn?: string;
+            verificadaPor?: string;
+            ultimoError?: string;
+            version?: string;
         };
         PreferenciasSiigo: {
             /** Format: int64 */
@@ -4241,6 +4307,9 @@ export interface components {
             /** Format: date-time */
             periodoHasta?: string;
         };
+        ClaveSispro: {
+            clave: string;
+        };
         AnulacionNota: {
             motivo: string;
         };
@@ -5154,26 +5223,26 @@ export interface components {
             null?: boolean;
             float?: boolean;
             number?: boolean;
+            floatingPointNumber?: boolean;
+            object?: boolean;
             binary?: boolean;
-            short?: boolean;
-            double?: boolean;
             long?: boolean;
-            pojo?: boolean;
+            int?: boolean;
+            double?: boolean;
+            short?: boolean;
             /** @deprecated */
             textual?: boolean;
             string?: boolean;
-            int?: boolean;
             boolean?: boolean;
-            object?: boolean;
+            pojo?: boolean;
+            container?: boolean;
+            bigDecimal?: boolean;
+            bigInteger?: boolean;
             /** @enum {string} */
             nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
             integralNumber?: boolean;
-            bigInteger?: boolean;
-            bigDecimal?: boolean;
-            container?: boolean;
-            missingNode?: boolean;
             valueNode?: boolean;
-            floatingPointNumber?: boolean;
+            missingNode?: boolean;
             embeddedValue?: boolean;
         };
         MedicoAgenda: {
@@ -5347,6 +5416,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PlanTratamientoVista"];
+                };
+            };
+        };
+    };
+    personaSispro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaSispro"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSispro"];
                 };
             };
         };
@@ -6929,6 +7022,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PagoVista"];
+                };
+            };
+        };
+    };
+    sesionSispro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaveSispro"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSispro"];
+                };
+            };
+        };
+    };
+    cerrarSesionSispro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSispro"];
                 };
             };
         };
@@ -9279,6 +9416,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OpcionesPago"];
+                };
+            };
+        };
+    };
+    conexionSispro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSispro"];
                 };
             };
         };
