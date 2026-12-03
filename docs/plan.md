@@ -323,7 +323,9 @@ cita. Faltaría:
 ### 7. Más adelante
 
 - **RIPS, fases 3 y 4:**
-  - Envío al MUV (API REST en Docker, tipo B, por cuenta de cada consultorio y con sus credenciales de SISPRO).
+  - Envío al MUV y CUV (diseño del 2 de diciembre de 2026 en `docs/diseno-rips.md`, "Fase 3: envío al MUV y CUV"):
+    4 entregas. La primera, registrar a mano el CUV del validador, no depende de nada; las demás esperan a que el
+    Ministerio diga si su API está en la nube o hay que instalarla (no cabe en la EC2 ARM actual).
   - Factura electrónica desde Galenum, con **Siigo** (diseño del 28 de noviembre de 2026 en `docs/diseno-rips.md`,
     "Fase 4"): conexión por consultorio, factura particular desde la atención, factura a EPS desde el lote de RIPS
     y envío en segundo plano. Se construye contra un Siigo simulado; antes de ofrecerla, probarla con la empresa de
