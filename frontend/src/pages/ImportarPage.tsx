@@ -115,7 +115,8 @@ function SubirPlantilla() {
       <h3>Plantilla de Galenum</h3>
       <p className="muted small">
         Para traer pacientes e historias de cualquier sistema o de un Excel propio: una hoja con los pacientes y otra con
-        las atenciones (motivo, examen, signos vitales, diagnósticos y plan). Descargue la plantilla, llénela sin cambiar los
+        las atenciones (motivo, examen, signos vitales, diagnósticos y plan), y hojas opcionales para la historia de
+        neumología (síntomas, examen, espirometría, caminata, gases y escalas). Descargue la plantilla, llénela sin cambiar los
         nombres de las hojas ni de las columnas y súbala aquí. Antes de importar podrá revisar cada paciente.
       </p>
       <div className="row">

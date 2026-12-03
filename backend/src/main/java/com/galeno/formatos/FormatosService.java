@@ -260,6 +260,40 @@ public class FormatosService {
         return faltan;
     }
 
+    // --- importación de historias (plantilla de Galenum) ---
+
+    /** La última versión publicada de un formato, para leer su hoja en la plantilla de importación. */
+    public record FormatoImportable(String codigo, String nombre, DefinicionFormato definicion) {
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<FormatoImportable> paraImportar(String codigo) {
+        return formatos.findByCodigo(codigo).map(f -> ultima(f.getId()))
+                .map(v -> new FormatoImportable(v.codigo(), v.nombre(), v.definicion()));
+    }
+
+    /** Las respuestas limpias, como se guardarían (lanza 400 con el campo si algo no es válido). */
+    @Transactional(readOnly = true)
+    public JsonNode normalizarImportadas(String codigo, JsonNode respuestas) {
+        Version v = ultima(formatoPorCodigo(codigo).getId());
+        return ValidadorRespuestas.normalizar(v.nombre(), v.definicion(), respuestas);
+    }
+
+    /**
+     * El formato diligenciado de una atención importada (ya firmada): con la última versión, sin exigir que el formato
+     * esté activo en el consultorio (es historia del sistema anterior). Las respuestas se validan otra vez.
+     */
+    @Transactional
+    public void importar(UUID atencionId, String codigo, JsonNode respuestas, int orden) {
+        Version v = ultima(formatoPorCodigo(codigo).getId());
+        ObjectNode limpias = ValidadorRespuestas.normalizar(v.nombre(), v.definicion(), respuestas);
+        diligenciados.save(new AtencionFormato(atencionId, v.id(), orden, DefinicionFormato.JSON.writeValueAsString(limpias), null));
+    }
+
+    private Formato formatoPorCodigo(String codigo) {
+        return formatos.findByCodigo(codigo).orElseThrow(() -> new IllegalStateException("Formato inexistente: " + codigo));
+    }
+
     /** Al borrar un borrador. */
     @Transactional
     public void eliminarDeAtencion(UUID atencionId) {

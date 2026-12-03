@@ -165,6 +165,22 @@ partner se inscribe → la plataforma lo aprueba (código) → consultorio se re
   - **Archivo.** Hojas «Pacientes» y «Atenciones» con columnas fijas, reconocidas por el encabezado (sin importar orden, tildes ni el asterisco de las obligatorias). Se descarga en `/plantillas/plantilla-importacion-galenum.xlsx`, generada con `tools/plantilla-importacion/generar.mjs` (los encabezados deben coincidir con `PlantillaGalenum.ColP` y `ColA`; una prueba lo verifica). `LectorTabla.leerHojas` lee todas las hojas.
   - **Pacientes.** Mismas reglas del listado (solo se llenan los campos vacíos; nada se reemplaza) más alergias, antecedentes y responsable, también solo si están vacíos. «Niega» en alergias queda como respuesta, sin texto. Quedan sin autorización de datos (Ley 1581).
   - **Atenciones.** FIRMADAS, origen IMPORTADA, con motivo, enfermedad actual, revisión por sistemas, examen, signos vitales, CIE-10, análisis y plan (`AtencionImportada`). El profesional queda como «Nombre (importado)». La impresión diagnóstica en texto va al análisis y los medicamentos al plan. Un motivo de más de 1.000 caracteres se recorta y el texto completo va a la enfermedad actual. Signos fuera de rango o CIE-10 inválidos se omiten con aviso; una fila sin fecha o sin profesional no se importa. Clave: `plantilla:` + el ID del sistema anterior, o un hash del contenido.
+  - **Hojas de formatos (neumología).**
+    - Las hojas son «Neumología - Historia» y «Neumología - Complementos». Son opcionales: una fila por atención.
+    - Columnas:
+      - fijas: documento, fecha, hora e ID anterior;
+      - una por campo del formato, con títulos «Sección: Etiqueta», «… - Ítem» en las escalas de varios ítems y «Sección: Fila Columna» en las celdas de tablas con filas fijas.
+      - El generador (`columnasFormato`) y `HojaFormato.columnas` siguen la misma regla, y una prueba compara las columnas con la plantilla.
+      - Para agregar otro formato se registra en `HojaFormato.HOJAS` y en `FORMATOS` de `generar.mjs`.
+    - Ligado: cada fila va a la atención del mismo paciente que tenga el mismo ID anterior o, si no lo trae, la misma fecha (y hora). Si hay cero o varias candidatas, avisa y la fila no se importa.
+    - Conversión de valores:
+      - Sí/No acepta S, N, X, 1 y 0.
+      - Las opciones se comparan sin tildes y basta el código antes de « · ».
+      - En selección múltiple se separa por «;».
+      - Las escalas se leen por puntaje.
+      - Si un valor no se entiende, se omite con un aviso.
+    - Campos condicionados (`visibleSi`): si la fila trae datos y el campo de control está vacío, se completa (por ejemplo, la espirometría queda con «Se realizó» en Sí). Si el control contradice los datos, se avisa.
+    - Las respuestas se validan con `ValidadorRespuestas` al armar el lote. Al confirmar se guardan como `atencion_formatos` con la última versión del formato (`FormatosService.importar`). Deshacer las borra junto con las atenciones.
   - **Deshacer.** Quita las atenciones, borra los pacientes creados sin otra actividad y revierte lo completado en los existentes (salvo lo editado después).
   - **Endpoint.** `POST /api/v1/importaciones/plantilla` (multipart `archivo`); revisar, confirmar y deshacer usan los del lote.
   - **Rendimiento.** CloudFront corta al origen a los 30 s, así que nada se consulta fila por fila: los pacientes existentes, las claves ya importadas y la actividad de cada paciente se traen en bloque (consultas `IN` de 1.000), confirmar y deshacer usan `FlushMode.COMMIT` (sin el flush automático antes de cada consulta, que crecía al cuadrado) y las atenciones de un lote se borran con SQL en bloque, junto con sus cuatro colecciones (`eliminarAtencionesDelLote`, también para el RIPS). JDBC escribe en lotes de 100 (`hibernate.jdbc.batch_size`, `rewriteBatchedStatements`). Con 1.228 pacientes y 1.401 atenciones: revisión 3,6 s, confirmar 4,2 s, deshacer 2,2 s (antes 12, 59 y 27 s).

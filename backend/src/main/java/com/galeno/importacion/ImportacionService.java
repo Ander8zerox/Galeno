@@ -480,6 +480,15 @@ public class ImportacionService {
                 .map(d -> new Diagnostico(d.codigo(), d.descripcion(), d.principal(), d.tipo())).toList();
     }
 
+    /** El resumen con los formatos de especialidad que trae la atención («· Con: Historia neumológica»). */
+    private static String conFormatos(String resumen, List<ImportacionPlantillaService.FormatoGuardado> formatos) {
+        if (formatos == null || formatos.isEmpty()) {
+            return resumen;
+        }
+        String con = "Con: " + String.join(", ", formatos.stream().map(ImportacionPlantillaService.FormatoGuardado::nombre).toList());
+        return resumen == null ? con : resumen + " · " + con;
+    }
+
     private static String resumen(String motivo) {
         if (motivo == null) {
             return null;
@@ -520,7 +529,7 @@ public class ImportacionService {
             DatosPersona persona = datos.persona();
             List<AtencionDatos> atenciones = !clinico ? List.of() : datos.atenciones().stream()
                     .map(a -> new AtencionDatos(a.clave(), "plantilla", a.fecha(), null, null, a.contenido().profesional(), null,
-                            a.diagnosticos(), null, resumen(a.contenido().motivoConsulta()))).toList();
+                            a.diagnosticos(), null, conFormatos(resumen(a.contenido().motivoConsulta()), a.formatos()))).toList();
             return new RegistroVista(r.getId(), r.getTipoDocumento(), r.getNumeroDocumento(), r.getEstado(), r.isIncluido(),
                     r.getAtenciones(), persona == null ? null : persona.fechaNacimiento(), persona == null ? null : persona.sexo(),
                     mensajes, r.getPacienteId(), nombreActual, atenciones, datos.fila(), persona,

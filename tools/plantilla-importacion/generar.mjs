@@ -21,6 +21,41 @@ export const ATENCIONES = [E("Tipo de documento", 1, 12), E("Número de document
   E("Relacionado 2 (CIE-10)", 0, 12), E("Relacionado 3 (CIE-10)", 0, 12), E("Tipo de diagnóstico", 0, 18),
   E("Impresión diagnóstica (texto)", 0, 36), E("Análisis", 0, 30), E("Plan", 0, 40), E("Medicamentos formulados", 0, 30)];
 
+// Hojas de formatos de especialidad: las columnas salen de la definición del formato, con la misma regla que
+// HojaFormato.columnas (backend). Hoja → código del formato.
+export const FORMATOS = [["neumologia.historia", "Neumología - Historia"], ["neumologia.complementos", "Neumología - Complementos"]];
+const FIJAS = [E("Tipo de documento", 1, 12), E("Número de documento", 1, 16), E("Fecha de la atención", 1, 14), E("Hora", 0, 8),
+  E("ID en el sistema anterior", 0, 24)];
+const DIR_FORMATOS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../backend/src/main/resources/formatos");
+
+/** Los encabezados de la hoja de un formato: «Sección: Etiqueta», «… - Ítem» (escalas) y «Sección: Fila Columna» (tablas). */
+export function columnasFormato(definicion) {
+  const cols = [...FIJAS];
+  const ancho = (t) => (t === "texto_largo" ? 36 : t === "numero" || t === "si_no" ? 12 : 22);
+  for (const s of definicion.secciones) {
+    for (const c of s.campos) {
+      if (c.calculo || c.tipo === "odontograma" || c.tipo === "firma") continue;
+      const base = `${s.titulo}: ${c.etiqueta}`;
+      if (c.tipo === "tabla") {
+        for (const fila of c.filas ?? []) for (const col of c.columnas) cols.push(E(`${s.titulo}: ${fila.etiqueta} ${col.etiqueta}`, 0, 14));
+      } else if (c.tipo === "escala" && c.items.length > 1) {
+        for (const i of c.items) cols.push(E(`${base} - ${i.etiqueta}`, 0, 16));
+      } else {
+        cols.push(E(base, 0, ancho(c.tipo)));
+      }
+    }
+  }
+  return cols;
+}
+
+function hojasFormatos() {
+  return FORMATOS.map(([codigo, nombre]) => {
+    const archivo = fs.readdirSync(DIR_FORMATOS).filter((a) => a.startsWith(codigo + ".v")).sort().at(-1);
+    const { definicion } = JSON.parse(fs.readFileSync(path.join(DIR_FORMATOS, archivo), "utf8"));
+    return { nombre, encabezados: columnasFormato(definicion), filas: [], listas: [{ col: "A", ref: "Listas!$A$2:$A$16" }] };
+  });
+}
+
 const TIPOS = ["CC", "TI", "RC", "CE", "PA", "PT", "PE", "CN", "MS", "AS", "SC", "CD", "DE", "NV", "SI"];
 const SEXOS = ["M", "F", "I"];
 const TIPOS_DX = ["Impresión diagnóstica", "Confirmado nuevo", "Confirmado repetido"];
@@ -49,10 +84,21 @@ export const INSTRUCCIONES = [
   ["• Los signos vitales fuera de rango (por ejemplo una FC de 12.028) no se importan y se avisan en la revisión."],
   ["• «Medicamentos formulados» queda como texto dentro del plan, no como fórmula."],
   [""],
+  ["Hojas de neumología (Neumología - Historia, Neumología - Complementos): opcionales, una fila por atención"],
+  ["• Cada fila se pega a una atención de la hoja Atenciones del mismo paciente: por «ID en el sistema anterior» si lo tiene, o por la fecha (y la hora, si ese día hay varias)."],
+  ["• Si el paciente no tiene atención ese día, la fila no se importa y se avisa. Deje en blanco lo que no tenga; solo se importa lo que traiga datos."],
+  ["• Sí/No: escriba Sí o No (también sirven S, N, X o 1 y 0)."],
+  ["• Listas de opciones: escriba la opción tal como aparece en Galenum; en las que tienen código (por ejemplo «A · Pocos síntomas, bajo riesgo») basta el código (A)."],
+  ["• Varias opciones en una celda: sepárelas con punto y coma (Tabaco; Leña)."],
+  ["• Escalas (mMRC, CAT…): escriba el puntaje (0, 1, 2…) o la opción."],
+  ["• Espirometría y caminata: una columna por celda de la tabla, por ejemplo «Espirometría: VEF1 (L) Pre-BD»."],
+  ["• Si llena los valores de una prueba (espirometría, caminata, gases) y deja vacío «Se realizó…», Galenum lo marca como Sí. Si lo marca No, esos valores no se importan."],
+  ["• Un valor que no se entienda (una opción que no existe, un número fuera de rango) no se importa y se avisa en la revisión; el resto de la fila sí."],
+  [""],
   ["Máximo 50.000 filas por hoja."],
 ];
 
-export function libro({ pacientes = [], atenciones = [], instrucciones = INSTRUCCIONES, extra = [] } = {}) {
+export function libro({ pacientes = [], atenciones = [], instrucciones = INSTRUCCIONES, extra = [], formatos = true } = {}) {
   const max = Math.max(TIPOS.length, SEXOS.length, TIPOS_DX.length);
   const listas = [["Tipo de documento", "Sexo", "Tipo de diagnóstico"]];
   for (let i = 0; i < max; i++) listas.push([TIPOS[i] ?? "", SEXOS[i] ?? "", TIPOS_DX[i] ?? ""]);
@@ -63,6 +109,7 @@ export function libro({ pacientes = [], atenciones = [], instrucciones = INSTRUC
       listas: [{ col: "A", ref: `Listas!$A$2:${finTipos}` }, { col: "H", ref: `Listas!$B$2:$B$${SEXOS.length + 1}` }] },
     { nombre: "Atenciones", encabezados: ATENCIONES, filas: atenciones,
       listas: [{ col: "A", ref: `Listas!$A$2:${finTipos}` }, { col: "X", ref: `Listas!$C$2:$C$${TIPOS_DX.length + 1}` }] },
+    ...(formatos ? hojasFormatos() : []),
     { nombre: "Listas", filas: listas, anchos: [20, 10, 24], proteger: true },
     ...extra,
   ]);

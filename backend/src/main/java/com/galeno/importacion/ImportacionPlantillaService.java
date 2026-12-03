@@ -15,9 +15,11 @@ import jakarta.persistence.FlushModeType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.galeno.agenda.AgendaPublica;
+import com.galeno.formatos.FormatosService;
 import com.galeno.formulacion.FormulasPublica;
 import com.galeno.historia.AccesoHistoria.Accion;
 import com.galeno.historia.AtencionImportada;
@@ -56,12 +58,15 @@ class ImportacionPlantillaService {
     private final FormulasPublica formulas;
     private final AgendaPublica agenda;
     private final IdentidadService identidad;
+    private final FormatosService formatos;
     private final JsonMapper mapper;
     private final EntityManager em;
 
     ImportacionPlantillaService(LoteImportacionRepository lotes, RegistroImportacionRepository registros,
                                 PacienteService pacientes, HistoriaService historia, FormulasPublica formulas,
-                                AgendaPublica agenda, IdentidadService identidad, JsonMapper mapper, EntityManager em) {
+                                AgendaPublica agenda, IdentidadService identidad, FormatosService formatos, JsonMapper mapper,
+                                EntityManager em) {
+        this.formatos = formatos;
         this.em = em;
         this.lotes = lotes;
         this.registros = registros;
@@ -73,8 +78,16 @@ class ImportacionPlantillaService {
         this.mapper = mapper;
     }
 
-    /** Una atención lista para crear, como queda guardada en el registro. */
-    record AtencionGuardada(int fila, String clave, LocalDateTime fecha, AtencionImportada contenido, List<DxDatos> diagnosticos) {
+    /**
+     * Una atención lista para crear, como queda guardada en el registro. {@code formatos}: los de especialidad, ya
+     * validados ({@code null} en lotes anteriores a las hojas de formatos).
+     */
+    record AtencionGuardada(int fila, String clave, LocalDateTime fecha, AtencionImportada contenido, List<DxDatos> diagnosticos,
+                            List<FormatoGuardado> formatos) {
+    }
+
+    /** Las respuestas de un formato de especialidad para la atención. */
+    record FormatoGuardado(String codigo, String nombre, JsonNode respuestas) {
     }
 
     /**
@@ -89,7 +102,7 @@ class ImportacionPlantillaService {
     public LoteImportacion crear(String nombre, byte[] contenido) {
         PlantillaGalenum.Resultado leido;
         try {
-            leido = PlantillaGalenum.leer(LectorTabla.leerHojas(nombre, contenido));
+            leido = PlantillaGalenum.leer(LectorTabla.leerHojas(nombre, contenido), formatosConHoja());
         } catch (IllegalArgumentException e) {
             throw ApiProblem.badRequest(e.getMessage());
         }
@@ -117,7 +130,7 @@ class ImportacionPlantillaService {
             p.advertencias.forEach(a -> mensajes.add(new Mensaje(Nivel.ADVERTENCIA, a)));
             List<AtencionGuardada> atenciones = new ArrayList<>();
             for (AtencionFila a : p.atenciones) {
-                atenciones.add(guardada(a, nombresCie10, mensajes));
+                atenciones.add(guardada(a, nombresCie10, mensajes, formatos));
             }
             Revision rev = revisar(p, atenciones, mensajes, porNumero.getOrDefault(p.numeroDocumento, List.of()));
             if (rev.estado == RegistroImportacion.Estado.ERROR) {
@@ -204,7 +217,25 @@ class ImportacionPlantillaService {
         return rev;
     }
 
-    private static AtencionGuardada guardada(AtencionFila a, Map<String, String> nombresCie10, List<Mensaje> mensajes) {
+    /** Los formatos de especialidad que tienen hoja en la plantilla (los que existan en el catálogo). */
+    private List<PlantillaGalenum.FormatoHoja> formatosConHoja() {
+        List<PlantillaGalenum.FormatoHoja> lista = new ArrayList<>();
+        HojaFormato.HOJAS.forEach((codigo, hoja) -> formatos.paraImportar(codigo)
+                .ifPresent(f -> lista.add(new PlantillaGalenum.FormatoHoja(codigo, f.nombre(), hoja, f.definicion()))));
+        return lista;
+    }
+
+    private static AtencionGuardada guardada(AtencionFila a, Map<String, String> nombresCie10, List<Mensaje> mensajes,
+                                             FormatosService formatos) {
+        List<FormatoGuardado> deEsta = new ArrayList<>();
+        for (PlantillaGalenum.FormatoFila f : a.formatos()) {
+            try {
+                deEsta.add(new FormatoGuardado(f.codigo(), f.nombre(), formatos.normalizarImportadas(f.codigo(), f.respuestas())));
+            } catch (ApiProblem e) {
+                mensajes.add(new Mensaje(Nivel.ADVERTENCIA, f.hoja() + ", fila " + f.fila() + ": " + e.getMessage()
+                        + "; no se importa esta hoja para la atención"));
+            }
+        }
         List<DxDatos> dx = new ArrayList<>();
         for (PlantillaGalenum.Dx d : a.diagnosticos()) {
             String nombre = nombresCie10.get(d.codigo());
@@ -218,7 +249,7 @@ class ImportacionPlantillaService {
         AtencionImportada contenido = new AtencionImportada(profesional, a.registroMedico(), a.motivo(), a.enfermedadActual(),
                 a.revision(), a.examen(), a.taSistolica(), a.taDiastolica(), a.fc(), a.fr(), a.temperatura(), a.saturacion(),
                 a.peso(), a.talla(), a.analisis(), a.plan());
-        return new AtencionGuardada(a.fila(), a.clave(), a.fecha(), contenido, dx);
+        return new AtencionGuardada(a.fila(), a.clave(), a.fecha(), contenido, dx, deEsta);
     }
 
     /**
@@ -291,7 +322,14 @@ class ImportacionPlantillaService {
                 }
                 List<Diagnostico> dx = a.diagnosticos().stream()
                         .map(d -> new Diagnostico(d.codigo(), d.descripcion(), d.principal(), d.tipo())).toList();
-                historia.importarAtencionNueva(pacienteId, a.fecha().atZone(zona).toInstant(), a.contenido(), dx, a.clave(), loteId);
+                UUID atencionId = historia.importarAtencionNueva(pacienteId, a.fecha().atZone(zona).toInstant(), a.contenido(), dx,
+                        a.clave(), loteId);
+                if (a.formatos() != null) {
+                    for (int i = 0; i < a.formatos().size(); i++) {
+                        FormatoGuardado f = a.formatos().get(i);
+                        formatos.importar(atencionId, f.codigo(), f.respuestas(), i);
+                    }
+                }
                 deEste++;
             }
             atencionesCreadas += deEste;
