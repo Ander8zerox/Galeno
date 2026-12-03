@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
@@ -27,6 +28,28 @@ const ESTADO: Record<string, { texto: string; clase: string }> = {
  * Plan de tratamiento con presupuesto (odontología), en la ficha del paciente. Solo aparece si el consultorio tiene el
  * odontograma activo: el servidor responde 404 y la tarjeta no se muestra.
  */
+/**
+ * Para el administrador de un consultorio sin el odontograma activo: el plan de tratamiento existe, pero se activa en
+ * Formatos. Se puede ocultar (en este navegador) si el consultorio no es de odontología.
+ */
+function AvisoOdontograma() {
+  const { me } = useAuth();
+  const clave = `galeno.aviso-odontograma.${me?.consultorioId}`;
+  const [oculto, setOculto] = useState(() => localStorage.getItem(clave) === "oculto");
+  if (oculto) return null;
+  return (
+    <div className="card row between">
+      <span className="muted small">
+        ¿Atiendes odontología? Activa el <strong>Odontograma</strong> en <Link to="/formatos">Formatos</Link> para hacer
+        planes de tratamiento con presupuesto.
+      </span>
+      <button className="btn-link" onClick={() => { localStorage.setItem(clave, "oculto"); setOculto(true); }}>
+        No mostrar más
+      </button>
+    </div>
+  );
+}
+
 export function PlanTratamiento({ pacienteId }: { pacienteId: string }) {
   const { puede } = useAuth();
   const queryClient = useQueryClient();
@@ -42,7 +65,10 @@ export function PlanTratamiento({ pacienteId }: { pacienteId: string }) {
   });
   const [verAnteriores, setVerAnteriores] = useState(false);
 
-  if (planes.error instanceof ApiError && planes.error.status === 404) return null;
+  if (planes.error instanceof ApiError && planes.error.status === 404) {
+    // Sin el odontograma activo el servidor responde 404: el administrador ve cómo activarlo; los demás, nada
+    return puede("FORMATOS_GESTIONAR") && /odontograma/i.test(planes.error.message) ? <AvisoOdontograma /> : null;
+  }
   if (planes.isLoading) return null;
   if (planes.error) return <p className="alert alert-error">{planes.error.message}</p>;
   const vigente = planes.data?.find((p) => VIGENTES.includes(p.estado ?? ""));
