@@ -891,7 +891,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["descargarXml"];
         put?: never;
         post: operations["cargarXml_1"];
         delete: operations["quitarXml_1"];
@@ -911,6 +911,22 @@ export interface paths {
         put?: never;
         post: operations["crear_2"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rips/lotes/{id}/muv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["registrarMuv"];
+        delete: operations["quitarMuv"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3340,6 +3356,7 @@ export interface components {
             incapacidad?: boolean;
             ajustes?: components["schemas"]["Ajustes"];
             hallazgos?: components["schemas"]["HallazgoRips"][];
+            muv?: components["schemas"]["ReglaMuv"][];
         };
         DatosXml: {
             nit?: string;
@@ -3379,6 +3396,7 @@ export interface components {
             /** @enum {string} */
             estado?: "BORRADOR" | "GENERADO" | "ANULADO";
             xml?: components["schemas"]["DatosXml"];
+            xmlArchivo?: boolean;
             /** Format: date-time */
             creadoEn?: string;
             /** Format: date-time */
@@ -3393,6 +3411,27 @@ export interface components {
             rechazos?: number;
             /** Format: int64 */
             avisos?: number;
+            muv?: components["schemas"]["MuvDelLote"];
+        };
+        MuvDelLote: {
+            /** @enum {string} */
+            estado?: "VALIDADO" | "RECHAZADO";
+            cuv?: string;
+            fechaRadicacion?: string;
+            /** Format: date-time */
+            registradoEn?: string;
+            registradoPor?: string;
+            reglas?: components["schemas"]["ReglaMuv"][];
+        };
+        ReglaMuv: {
+            /** @enum {string} */
+            clase?: "RECHAZADO" | "NOTIFICACION";
+            codigo?: string;
+            descripcion?: string;
+            observaciones?: string;
+            ruta?: string;
+            fuente?: string;
+            documento?: string;
         };
         Totales: {
             /** Format: int32 */
@@ -4837,6 +4876,8 @@ export interface components {
             generadoEn?: string;
             /** Format: date-time */
             anuladoEn?: string;
+            /** @enum {string} */
+            muv?: "VALIDADO" | "RECHAZADO";
         };
         ItemPrevia: {
             codigoCups?: string;
@@ -5108,31 +5149,31 @@ export interface components {
             finalizadoEn?: string;
         };
         JsonNode: {
-            number?: boolean;
-            floatingPointNumber?: boolean;
-            valueNode?: boolean;
-            container?: boolean;
-            missingNode?: boolean;
-            integralNumber?: boolean;
-            /** @enum {string} */
-            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
-            bigDecimal?: boolean;
-            bigInteger?: boolean;
-            binary?: boolean;
-            pojo?: boolean;
-            object?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            boolean?: boolean;
-            short?: boolean;
-            double?: boolean;
-            string?: boolean;
-            int?: boolean;
-            long?: boolean;
             array?: boolean;
             empty?: boolean;
             null?: boolean;
             float?: boolean;
+            number?: boolean;
+            binary?: boolean;
+            short?: boolean;
+            double?: boolean;
+            long?: boolean;
+            pojo?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            string?: boolean;
+            int?: boolean;
+            boolean?: boolean;
+            object?: boolean;
+            /** @enum {string} */
+            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            integralNumber?: boolean;
+            bigInteger?: boolean;
+            bigDecimal?: boolean;
+            container?: boolean;
+            missingNode?: boolean;
+            valueNode?: boolean;
+            floatingPointNumber?: boolean;
             embeddedValue?: boolean;
         };
         MedicoAgenda: {
@@ -7166,6 +7207,28 @@ export interface operations {
             };
         };
     };
+    descargarXml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     cargarXml_1: {
         parameters: {
             query?: never;
@@ -7261,6 +7324,58 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["NotaRipsVista"];
+                };
+            };
+        };
+    };
+    registrarMuv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    cuv?: string;
+                    /** Format: binary */
+                    resultado?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoteRipsVista"];
+                };
+            };
+        };
+    };
+    quitarMuv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoteRipsVista"];
                 };
             };
         };

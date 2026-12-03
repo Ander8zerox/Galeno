@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -53,6 +54,7 @@ public class LotesService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final LoteRepository lotes;
+    private final LoteXmlRepository xmls;
     private final NotaRepository notas;
     private final PagadoresService pagadores;
     private final CobrosService cobros;
@@ -67,12 +69,14 @@ public class LotesService {
     private final IdentidadService identidad;
     private final ModulosService modulos;
 
-    LotesService(LoteRepository lotes, NotaRepository notas, PagadoresService pagadores, CobrosService cobros, DatosRipsService datos,
+    LotesService(LoteRepository lotes, LoteXmlRepository xmls, NotaRepository notas, PagadoresService pagadores,
+                 CobrosService cobros, DatosRipsService datos,
                  ReferenciasService referencias, RipsPacienteRepository pacientesRips,
                  RipsPrestadorRepository prestadores, RipsProfesionalRepository profesionales, PreciosService precios,
                  HistoriaService historia, PacienteService pacientes, IdentidadService identidad,
                  ModulosService modulos) {
         this.lotes = lotes;
+        this.xmls = xmls;
         this.notas = notas;
         this.pagadores = pagadores;
         this.cobros = cobros;
@@ -94,7 +98,8 @@ public class LotesService {
         Map<UUID, String> nombres = new java.util.HashMap<>();
         return lotes.findAllByOrderByCreadoEnDesc().stream().map(l -> new LoteRipsResumen(l.getId(), l.getPagadorId(),
                 nombres.computeIfAbsent(l.getPagadorId(), id -> pagadores.get(id).getNombre()), l.isSinFactura(), l.getDesde(), l.getHasta(), l.getNumeroFactura(),
-                l.getNumeroEnvio(), l.getEstado(), l.getAtenciones().size(), l.getCreadoEn(), l.getGeneradoEn(), l.getAnuladoEn())).toList();
+                l.getNumeroEnvio(), l.getEstado(), l.getAtenciones().size(), l.getCreadoEn(), l.getGeneradoEn(), l.getAnuladoEn(),
+                l.getMuvEstado())).toList();
     }
 
     /**
@@ -192,13 +197,93 @@ public class LotesService {
         return vista(lotes.saveAndFlush(lote), true);
     }
 
-    /** @param contenido {@code null}: quita el XML cargado */
+    /**
+     * @param contenido {@code null}: quita el XML cargado
+     * @param nombre    el nombre del archivo, para descargarlo igual
+     */
     @Transactional
-    public LoteRipsVista cargarXml(UUID loteId, byte[] contenido) {
+    public LoteRipsVista cargarXml(UUID loteId, byte[] contenido, String nombre) {
         modulos.exigir(Modulo.RIPS);
         Lote lote = lote(loteId);
         lote.cargarXml(contenido == null ? null : FacturaXml.leer(contenido));
+        guardarXml(lote, contenido, nombre);
         return vista(lotes.saveAndFlush(lote), true);
+    }
+
+    /** El XML de la factura tal como se cargó, para subirlo al MUV con el JSON. */
+    @Transactional(readOnly = true)
+    public Archivo descargarXml(UUID loteId) {
+        modulos.exigir(Modulo.RIPS);
+        Lote lote = lote(loteId);
+        LoteXml x = xmls.findById(lote.getId()).orElseThrow(() -> ApiProblem.notFound(
+                "El lote no tiene el archivo XML de la factura (los cargados antes del 2 de diciembre de 2026 solo guardaron "
+                        + "sus datos)"));
+        String nombre = x.getNombre() != null ? x.getNombre() : "Factura_" + lote.getNumeroFactura() + ".xml";
+        return new Archivo(nombre, x.getContenido());
+    }
+
+    private void guardarXml(Lote lote, byte[] contenido, String nombre) {
+        Optional<LoteXml> actual = xmls.findById(lote.getId());
+        String limpio = nombre == null || nombre.isBlank() ? null
+                : nombre.strip().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        if (limpio != null && limpio.length() > 200) {
+            limpio = limpio.substring(limpio.length() - 200);
+        }
+        if (contenido == null) {
+            actual.ifPresent(xmls::delete);
+        } else if (actual.isPresent()) {
+            actual.get().reemplazar(limpio, contenido);
+        } else {
+            xmls.save(new LoteXml(lote.getId(), limpio, contenido));
+        }
+    }
+
+    // --- resultado del validador del Ministerio (MUV) ---
+
+    /**
+     * Lo que dijo el MUV del lote generado, mientras Galenum no lo envía por su cuenta (fase 3, entrega 1): el CUV
+     * escrito a mano, el archivo de resultado del validador, o los dos (deben coincidir). Con el resultado de un
+     * rechazo quedan sus reglas, por atención, para corregirlas en otro lote.
+     */
+    @Transactional
+    public LoteRipsVista registrarMuv(UUID loteId, String cuvEscrito, byte[] resultado) {
+        modulos.exigir(Modulo.RIPS);
+        Lote lote = lote(loteId);
+        String escrito = cuvEscrito == null || cuvEscrito.isBlank() ? null : ResultadoValidador.cuv(cuvEscrito);
+        if (cuvEscrito != null && !cuvEscrito.isBlank() && escrito == null) {
+            throw ApiProblem.badRequest("El CUV tiene 96 caracteres: números del 0 al 9 y letras de la a a la f");
+        }
+        if (escrito == null && resultado == null) {
+            throw ApiProblem.badRequest("Escriba el CUV o suba el resultado del validador");
+        }
+        if (resultado == null) {
+            lote.registrarMuv(Lote.EstadoMuv.VALIDADO, escrito, null, null, AuthUser.current().id());
+            return vista(lotes.saveAndFlush(lote), false);
+        }
+        ResultadoValidador.Lectura r = ResultadoValidador.leer(resultado);
+        String esperado = lote.isSinFactura() ? String.valueOf(lote.getNumeroEnvio()) : lote.getNumeroFactura();
+        if (r.documento() != null && esperado != null && !r.documento().equalsIgnoreCase(esperado)) {
+            throw ApiProblem.badRequest("El resultado es " + (lote.isSinFactura() ? "del envío " : "de la factura ")
+                    + r.documento() + ", no " + (lote.isSinFactura() ? "del envío " : "de la factura ") + esperado
+                    + " de este lote");
+        }
+        if (!r.valido() && escrito != null) {
+            throw ApiProblem.badRequest("El resultado dice que el Ministerio rechazó el RIPS: no tiene CUV");
+        }
+        if (r.valido() && escrito != null && !escrito.equals(r.cuv())) {
+            throw ApiProblem.badRequest("El CUV escrito no es el del resultado del validador");
+        }
+        lote.registrarMuv(r.valido() ? Lote.EstadoMuv.VALIDADO : Lote.EstadoMuv.RECHAZADO, r.cuv(), r.fecha(),
+                r.reglas().isEmpty() ? null : ResultadoValidador.aJson(r.reglas()), AuthUser.current().id());
+        return vista(lotes.saveAndFlush(lote), false);
+    }
+
+    @Transactional
+    public LoteRipsVista quitarMuv(UUID loteId) {
+        modulos.exigir(Modulo.RIPS);
+        Lote lote = lote(loteId);
+        lote.quitarMuv();
+        return vista(lotes.saveAndFlush(lote), false);
     }
 
     /** Con algún hallazgo de rechazo no se genera: la respuesta los lista. */
@@ -348,6 +433,13 @@ public class LotesService {
     private LoteRipsVista vista(Lote lote, Armado armado, boolean conHallazgos) {
         List<HallazgoRips> hallazgos = conHallazgos ? armado.resultado().hallazgos() : List.of();
         ZoneId zona = zona();
+        // Generado: los totales del JSON guardado, no de lo que resultaría hoy
+        Map<String, Object> json = lote.getJson() == null ? armado.resultado().json()
+                : JSON.readValue(lote.getJson(), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {
+                });
+        Map<UUID, List<ReglaMuv>> muvPorAtencion = new java.util.HashMap<>();
+        List<ReglaMuv> muvDelLote = new ArrayList<>();
+        ubicarReglas(lote, armado, json, zona, muvPorAtencion, muvDelLote);
         List<AtencionDelLote> lista = armado.atenciones().stream().map(a -> {
             AtencionRips at = a.atencion();
             List<String> servicios = at.procedimientos().stream().map(p -> {
@@ -361,20 +453,64 @@ public class LotesService {
                     a.paciente().tipoDocumento() + " " + a.paciente().numeroDocumento(),
                     at.fecha().atZone(zona).toLocalDateTime(), at.medicoNombre(), servicios,
                     c == null ? null : c.conceptoRecaudo(), c == null ? BigDecimal.ZERO : c.valorPagoModerador(),
-                    c == null ? null : c.numeroAutorizacion(), at.incapacidad(), a.ajustes(), propios);
+                    c == null ? null : c.numeroAutorizacion(), at.incapacidad(), a.ajustes(), propios,
+                    muvPorAtencion.getOrDefault(at.id(), List.of()));
         }).toList();
         List<HallazgoRips> delLote = hallazgos.stream().filter(h -> h.atencionId() == null && h.pacienteId() == null).toList();
-        // Generado: los totales del JSON guardado, no de lo que resultaría hoy
-        Map<String, Object> json = lote.getJson() == null ? armado.resultado().json()
-                : JSON.readValue(lote.getJson(), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {
-                });
+        MuvDelLote muv = lote.getMuvEstado() == null ? null : new MuvDelLote(lote.getMuvEstado(), lote.getCuv(),
+                lote.getMuvFecha(), lote.getMuvRegistradoEn(),
+                lote.getMuvRegistradoPor() == null ? null : identidad.profesional(lote.getMuvRegistradoPor()).nombre(), muvDelLote);
         return new LoteRipsVista(lote.getId(), lote.getPagadorId(), pagadores.get(lote.getPagadorId()).getNombre(),
                 lote.isSinFactura(), lote.getDesde(), lote.getHasta(), lote.getNumeroFactura(), lote.getNumeroEnvio(),
                 lote.getEstado(),
-                lote.xml(), lote.getCreadoEn(), lote.getGeneradoEn(), lote.getAnuladoEn(), lote.getMotivoAnulacion(),
+                lote.xml(), !lote.isSinFactura() && xmls.existsById(lote.getId()),
+                lote.getCreadoEn(), lote.getGeneradoEn(), lote.getAnuladoEn(), lote.getMotivoAnulacion(),
                 totales(json), lista, delLote,
                 hallazgos.stream().filter(h -> h.nivel() == ArmadorRips.Nivel.RECHAZO).count(),
-                hallazgos.stream().filter(h -> h.nivel() == ArmadorRips.Nivel.AVISO).count());
+                hallazgos.stream().filter(h -> h.nivel() == ArmadorRips.Nivel.AVISO).count(), muv);
+    }
+
+    private static final java.time.format.DateTimeFormatter FECHA_HORA =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    /**
+     * Cada regla del MUV va con su atención: {@code usuarios[i]} es un paciente del JSON guardado y
+     * {@code servicios.consultas[j]} uno de sus servicios, cuya fecha y hora es la de la atención. Lo que no se ubica
+     * (la factura, el XML, una ruta que no está) va al lote, con el documento del paciente si se sabe.
+     */
+    @SuppressWarnings("unchecked")
+    private static void ubicarReglas(Lote lote, Armado armado, Map<String, Object> json, ZoneId zona,
+                                     Map<UUID, List<ReglaMuv>> porAtencion, List<ReglaMuv> delLote) {
+        List<Map<String, Object>> usuarios = (List<Map<String, Object>>) json.getOrDefault("usuarios", List.of());
+        for (ResultadoValidador.Regla r : ResultadoValidador.deJson(lote.getMuvReglas())) {
+            ResultadoValidador.Ubicacion u = ResultadoValidador.ubicar(r.ruta());
+            Map<String, Object> usuario = u == null || u.usuario() >= usuarios.size() ? null : usuarios.get(u.usuario());
+            if (usuario == null) {
+                delLote.add(ReglaMuv.de(r, null));
+                continue;
+            }
+            String documento = usuario.get("tipoDocumentoIdentificacion") + " " + usuario.get("numDocumentoIdentificacion");
+            Object fecha = null;
+            if (u.lista() != null && u.indice() != null && usuario.get("servicios") instanceof Map<?, ?> servicios
+                    && servicios.get(u.lista()) instanceof List<?> lista && u.indice() < lista.size()
+                    && lista.get(u.indice()) instanceof Map<?, ?> servicio) {
+                fecha = servicio.get("fechaInicioAtencion");
+            }
+            final Object enFecha = fecha;
+            List<ArmadorRips.AtencionLote> delPaciente = armado.atenciones().stream()
+                    .filter(a -> documento.equals(a.paciente().tipoDocumento() + " " + a.paciente().numeroDocumento()))
+                    .toList();
+            Optional<ArmadorRips.AtencionLote> atencion = enFecha != null
+                    ? delPaciente.stream().filter(a -> enFecha.equals(FECHA_HORA.format(a.atencion().fecha().atZone(zona))))
+                    .findFirst()
+                    // Sin servicio (un dato del usuario): la primera atención del paciente
+                    : delPaciente.stream().findFirst();
+            if (atencion.isPresent()) {
+                porAtencion.computeIfAbsent(atencion.get().atencion().id(), k -> new ArrayList<>()).add(ReglaMuv.de(r, null));
+            } else {
+                delLote.add(ReglaMuv.de(r, documento));
+            }
+        }
     }
 
     /** Cuántos usuarios, consultas y procedimientos lleva el JSON, y sus valores. */
@@ -452,6 +588,7 @@ public class LotesService {
         ArmadorRips.DatosXml datos = FacturaXml.leer(xml);
         lote.cargarXml(datos);
         lote.cambiarFactura(datos.numero());
+        guardarXml(lote, xml, "Factura_" + datos.numero() + ".xml");
         lotes.saveAndFlush(lote);
     }
 
@@ -480,7 +617,7 @@ public class LotesService {
 
     public record LoteRipsResumen(UUID id, UUID pagadorId, String pagadorNombre, boolean sinFactura, LocalDate desde,
                               LocalDate hasta, String numeroFactura, Integer numeroEnvio, Lote.Estado estado, int atenciones,
-                              Instant creadoEn, Instant generadoEn, Instant anuladoEn) {
+                              Instant creadoEn, Instant generadoEn, Instant anuladoEn, Lote.EstadoMuv muv) {
     }
 
     /** Del JSON armado (en borrador) o generado. */
@@ -492,19 +629,48 @@ public class LotesService {
      * @param hallazgos lo del lote completo (prestador, factura, XML); los de cada atención van en ella
      * @param rechazos cuántos impiden generar
      */
+    /**
+     * @param xmlArchivo el lote guarda el archivo XML de la factura (para subirlo al MUV)
+     * @param muv        lo que dijo el validador del Ministerio, si ya se registró
+     */
     public record LoteRipsVista(UUID id, UUID pagadorId, String pagadorNombre, boolean sinFactura, LocalDate desde,
                             LocalDate hasta, String numeroFactura, Integer numeroEnvio, Lote.Estado estado,
-                            ArmadorRips.DatosXml xml,
+                            ArmadorRips.DatosXml xml, boolean xmlArchivo,
                             Instant creadoEn, Instant generadoEn, Instant anuladoEn, String motivoAnulacion,
                             Totales totales, List<AtencionDelLote> atenciones, List<HallazgoRips> hallazgos,
-                            long rechazos, long avisos) {
+                            long rechazos, long avisos, MuvDelLote muv) {
     }
 
-    /** @param servicios "890201 CONSULTA… · $50.000", uno por CUPS */
+    /**
+     * @param fechaRadicacion como la escribe el MUV (solo si se subió su resultado)
+     * @param reglas          las que no se ubicaron en una atención (de la factura, del XML)
+     */
+    public record MuvDelLote(Lote.EstadoMuv estado, String cuv, String fechaRadicacion, Instant registradoEn,
+                             String registradoPor, List<ReglaMuv> reglas) {
+    }
+
+    /**
+     * Una regla del MUV: RECHAZADO impide el CUV; NOTIFICACION solo avisa.
+     *
+     * @param documento del paciente, cuando la regla es suya pero no se ubicó en una de sus atenciones
+     */
+    public record ReglaMuv(ResultadoValidador.Clase clase, String codigo, String descripcion, String observaciones,
+                           String ruta, String fuente, String documento) {
+
+        static ReglaMuv de(ResultadoValidador.Regla r, String documento) {
+            return new ReglaMuv(r.clase(), r.codigo(), r.descripcion(), r.observaciones(), r.ruta(), r.fuente(), documento);
+        }
+    }
+
+    /**
+     * @param servicios "890201 CONSULTA… · $50.000", uno por CUPS
+     * @param muv       lo que el validador del Ministerio dijo de esta atención
+     */
     public record AtencionDelLote(UUID id, UUID pacienteId, String pacienteNombre, String documento,
                                   java.time.LocalDateTime fecha, String medicoNombre, List<String> servicios,
                                   String conceptoRecaudo, BigDecimal valorPagoModerador, String numeroAutorizacion,
-                                  boolean incapacidad, ArmadorRips.Ajustes ajustes, List<HallazgoRips> hallazgos) {
+                                  boolean incapacidad, ArmadorRips.Ajustes ajustes, List<HallazgoRips> hallazgos,
+                                  List<ReglaMuv> muv) {
     }
 
 }

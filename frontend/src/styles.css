@@ -544,3 +544,7 @@ a.evento:hover { background: var(--primary-soft); box-shadow: var(--shadow-md); 
 .ver-contrasena { position: absolute; right: .25rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; }
 .ver-contrasena:hover { color: var(--text); }
 .ver-contrasena:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Validación del Ministerio (MUV) en el lote */
+.cuv { word-break: break-all; font-size: .85rem; }
+.pasos-muv { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
