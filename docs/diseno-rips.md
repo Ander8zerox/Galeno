@@ -816,7 +816,7 @@ de un consultorio real (factura electrónica, sector salud y API activos) y corr
 - El Siigo simulado devuelve un XML mínimo con NIT 900000000 (no conoce el del consultorio): en local, el lote avisa
   que el NIT de la factura no coincide. Con Siigo real el XML trae el NIT del consultorio.
 
-## Fase 3: envío al MUV y CUV (diseño, 2 de diciembre de 2026; entregas 1 y 2 hechas)
+## Fase 3: envío al MUV y CUV (diseño, 2 de diciembre de 2026; entregas 1 a 3 hechas)
 
 Hoy el consultorio descarga el JSON del lote, lo lleva con el XML de la factura al validador del Ministerio (MUV) y
 obtiene allá el **CUV**, el código que el pagador exige para recibir la factura. Esta fase hace ese envío desde
@@ -1023,3 +1023,27 @@ Capitación y acuerdos de voluntades quedan para cuando Galenum maneje esas moda
   local, `muv.SisproSimulado` responde como la central (clave que empieza por "mala": rechazada).
 - Pendiente para la entrega 3: confirmar con una sesión real cuánto dura el token y qué responde el MUV a una factura
   ya validada.
+
+### Cómo quedó la entrega 3: enviar el lote y traer el CUV (3 de diciembre de 2026)
+
+- **"Enviar al Ministerio"** en la sección Validación del Ministerio (MUV) del lote generado. Si no hay sesión ni
+  clave recordada, pide ahí mismo la clave de SISPRO (con la casilla "Recordar la clave") y abre la sesión antes de
+  enviar. El registro a mano queda como respaldo ("¿Lo validaste por fuera de Galenum?").
+- **En segundo plano** (`rips.EnviosMuv`, V52 `rips_envios_muv`): `POST /api/v1/rips/lotes/{id}/envio-muv` deja un envío
+  ENVIANDO (intento n) y responde de una vez; el MUV puede tardar minutos y CloudFront corta a los 30 s. Cada
+  `app.sispro.envio-ms` (5 s) se toman los pendientes con `for update skip locked`, apartados 10 minutos por si la
+  instancia se cae, como la cola de facturas de Siigo. La pantalla consulta el lote cada 4 s mientras se envía.
+- **El paquete**: `CargarFevRips` con `{rips, xmlFevFile}` (el XML en base64) o `CargarRipsSinFactura` con `{rips}`,
+  con el token de SISPRO (`timeout-envio`: 300 s). El resultado se lee del cuerpo también con 400
+  (`ResultadoValidador`, el mismo del registro a mano): VALIDADO con el CUV o RECHAZADO con las reglas, que se copian al
+  lote y a cada atención como si se hubieran registrado a mano (registrado por quien envió).
+- **Fallas**: 401/403 cierra la sesión y reintenta una vez con la clave recordada; sin ella, el envío queda en ERROR
+  ("inicie sesión y vuelva a enviar"). 5xx, 408, 429 o sin respuesta: se reintenta solo a los 1, 2, 5, 10 y 30
+  minutos y después ERROR. Una respuesta sin resultado de validación: ERROR con un pedazo del cuerpo.
+- **Reglas del lote**: no se envía sin generar, ya validado, sin XML (si tiene factura) ni dos veces a la vez;
+  mientras se envía no se anula ni se registra o quita a mano (409). Un rechazo se puede volver a enviar (intento
+  n+1) y el lote muestra el historial de intentos.
+- En local, `muv.SisproSimulado` también hace de MUV: valida con un CUV (SHA-384) salvo que un usuario tenga un
+  documento terminado en "000" (rechazo en su consulta) o "503" (el Ministerio falla).
+- Pendiente: probar con el usuario real de SISPRO (cuánto dura la sesión, qué responde a una factura ya validada y si el
+  XML de Siigo es el que espera el MUV: Invoice o AttachedDocument) y la entrega 4 (notas).

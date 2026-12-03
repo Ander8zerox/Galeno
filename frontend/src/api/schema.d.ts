@@ -980,6 +980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/lotes/{id}/envio-muv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enviarMuv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rips/lotes/{id}/anulacion": {
         parameters: {
             query?: never;
@@ -3453,6 +3469,22 @@ export interface components {
             hasta?: string;
             pagosModeradores?: number;
         };
+        EnvioMuvVista: {
+            /** Format: int32 */
+            intento?: number;
+            /** @enum {string} */
+            estado?: "ENVIANDO" | "VALIDADO" | "RECHAZADO" | "ERROR";
+            /** Format: date-time */
+            creadoEn?: string;
+            /** Format: date-time */
+            terminadoEn?: string;
+            error?: string;
+            /** Format: int64 */
+            procesoId?: number;
+            enviadoPor?: string;
+            /** Format: date-time */
+            reintentoEn?: string;
+        };
         HallazgoRips: {
             /** Format: uuid */
             atencionId?: string;
@@ -3498,6 +3530,7 @@ export interface components {
             /** Format: int64 */
             avisos?: number;
             muv?: components["schemas"]["MuvDelLote"];
+            envios?: components["schemas"]["EnvioMuvVista"][];
         };
         MuvDelLote: {
             /** @enum {string} */
@@ -5239,30 +5272,30 @@ export interface components {
             finalizadoEn?: string;
         };
         JsonNode: {
+            short?: boolean;
+            binary?: boolean;
+            int?: boolean;
+            string?: boolean;
+            pojo?: boolean;
+            long?: boolean;
+            object?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            double?: boolean;
+            boolean?: boolean;
             array?: boolean;
             empty?: boolean;
             null?: boolean;
             float?: boolean;
             number?: boolean;
             floatingPointNumber?: boolean;
+            bigInteger?: boolean;
             bigDecimal?: boolean;
+            container?: boolean;
             integralNumber?: boolean;
             /** @enum {string} */
             nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
-            container?: boolean;
             valueNode?: boolean;
-            bigInteger?: boolean;
-            long?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            double?: boolean;
-            short?: boolean;
-            object?: boolean;
-            string?: boolean;
-            pojo?: boolean;
-            boolean?: boolean;
-            int?: boolean;
-            binary?: boolean;
             missingNode?: boolean;
             embeddedValue?: boolean;
         };
@@ -7539,6 +7572,28 @@ export interface operations {
         };
     };
     generar_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoteRipsVista"];
+                };
+            };
+        };
+    };
+    enviarMuv: {
         parameters: {
             query?: never;
             header?: never;

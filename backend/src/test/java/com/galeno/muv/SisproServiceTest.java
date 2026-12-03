@@ -1,6 +1,7 @@
 package com.galeno.muv;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -20,7 +21,9 @@ import org.junit.jupiter.api.Test;
 import com.galeno.identidad.IdentidadService;
 import com.galeno.identidad.IdentidadService.ConsultorioResumen;
 import com.galeno.modulos.ModulosService;
+import com.galeno.muv.SisproCliente.Respuesta;
 import com.galeno.muv.SisproCliente.SisproException;
+import com.galeno.muv.SisproService.Paquete;
 import com.galeno.muv.SisproCliente.Token;
 import com.galeno.shared.security.CifradoSecretos;
 
@@ -87,5 +90,56 @@ class SisproServiceTest {
                 .thenThrow(new SisproException(0, "No se pudo conectar con el Ministerio (SISPRO)."));
         assertThat(servicio.token()).isEmpty();
         assertThat(conexion.claveRecordada()).isTrue();
+    }
+
+    // --- El envío al MUV (entrega 3) ---
+
+    private void conSesion(String token) {
+        conexion.sesion(cifrado.cifrar(token, CONSULTORIO.toString()), Instant.now().plusSeconds(600), null);
+    }
+
+    @Test
+    void sinSesionNoSeEnvia() {
+        assertThat(servicio.puedeEnviar()).isFalse();
+        assertThatThrownBy(() -> servicio.enviar(Paquete.FACTURA, "{}"))
+                .isInstanceOfSatisfying(EnvioMuvException.class, e -> assertThat(e.causa()).isEqualTo(EnvioMuvException.Causa.SIN_SESION));
+        verify(cliente, never()).cargar(any(), any(), any());
+    }
+
+    @Test
+    void elRechazoDelMuvSeDevuelveConSuCuerpo() {
+        conSesion("tok-1");
+        when(cliente.cargar(eq("tok-1"), eq("api/PaquetesFevRips/CargarFevRips"), eq("{}"))).thenReturn(new Respuesta(400, "{\"ResultState\":false}".getBytes()));
+        assertThat(servicio.enviar(Paquete.FACTURA, "{}").status()).isEqualTo(400);
+    }
+
+    @Test
+    void tokenRechazadoSeRenuevaConLaClaveYSeReintentaUnaVez() {
+        conSesion("tok-viejo");
+        conexion.recordarClave(cifrado.cifrar("mi-clave", CONSULTORIO.toString()), UUID.randomUUID());
+        when(cliente.cargar(eq("tok-viejo"), any(), any())).thenReturn(new Respuesta(401, new byte[0]));
+        when(cliente.iniciarSesion(any(), eq("mi-clave"), any(), any())).thenReturn(new Token("tok-nuevo", Instant.now().plusSeconds(3000)));
+        when(cliente.cargar(eq("tok-nuevo"), any(), any())).thenReturn(new Respuesta(200, "{}".getBytes()));
+        assertThat(servicio.enviar(Paquete.SIN_FACTURA, "{}").status()).isEqualTo(200);
+    }
+
+    @Test
+    void tokenRechazadoSinClaveRecordadaPideIniciarSesion() {
+        conSesion("tok-viejo");
+        when(cliente.cargar(any(), any(), any())).thenReturn(new Respuesta(401, new byte[0]));
+        assertThatThrownBy(() -> servicio.enviar(Paquete.FACTURA, "{}"))
+                .isInstanceOfSatisfying(EnvioMuvException.class, e -> assertThat(e.causa()).isEqualTo(EnvioMuvException.Causa.SIN_SESION));
+        assertThat(conexion.conSesion(Instant.now())).isFalse();
+    }
+
+    @Test
+    void fallaDelMinisterioOSinRedEsPasajera() {
+        conSesion("tok-1");
+        when(cliente.cargar(any(), any(), any())).thenReturn(new Respuesta(503, new byte[0]));
+        assertThatThrownBy(() -> servicio.enviar(Paquete.FACTURA, "{}"))
+                .isInstanceOfSatisfying(EnvioMuvException.class, e -> assertThat(e.causa()).isEqualTo(EnvioMuvException.Causa.PASAJERO));
+        when(cliente.cargar(any(), any(), any())).thenThrow(new SisproException(0, "El Ministerio (MUV) no respondió."));
+        assertThatThrownBy(() -> servicio.enviar(Paquete.FACTURA, "{}"))
+                .isInstanceOfSatisfying(EnvioMuvException.class, e -> assertThat(e.causa()).isEqualTo(EnvioMuvException.Causa.PASAJERO));
     }
 }
