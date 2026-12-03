@@ -3,13 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { api, unwrap, type Schemas } from "../api/client";
 import { ConexionSiigo } from "../features/rips/ConexionSiigo";
+import { ConexionSispro } from "../features/rips/ConexionSispro";
 import { ListaPrecios } from "../features/rips/ListaPrecios";
 import { Lotes } from "../features/rips/Lotes";
 import { Pagadores } from "../features/rips/ListaPagadores";
 import { nombrePropio, useBusquedaReferencia, useReferencia, type Referencia } from "../features/rips/referencias";
 
-type Pestana = "lotes" | "prestador" | "profesionales" | "pagadores" | "precios" | "siigo";
-const PESTANAS: [Pestana, string][] = [["lotes", "Lotes"], ["prestador", "Prestador"], ["profesionales", "Profesionales"], ["pagadores", "Pagadores"], ["precios", "Precios"], ["siigo", "Factura electrónica"]];
+type Pestana = "lotes" | "prestador" | "profesionales" | "pagadores" | "precios" | "siigo" | "sispro";
+const PESTANAS: [Pestana, string][] = [["lotes", "Lotes"], ["prestador", "Prestador"], ["profesionales", "Profesionales"], ["pagadores", "Pagadores"], ["precios", "Precios"], ["siigo", "Factura electrónica"], ["sispro", "Ministerio (SISPRO)"]];
 
 /**
  * Módulo de RIPS: los lotes (el archivo de cada factura) y su configuración: el consultorio como prestador, el documento
@@ -32,6 +33,7 @@ export function RipsPage() {
       {pestana === "pagadores" && <Pagadores />}
       {pestana === "precios" && <ListaPrecios />}
       {pestana === "siigo" && <ConexionSiigo />}
+      {pestana === "sispro" && <ConexionSispro />}
     </section>
   );
 }

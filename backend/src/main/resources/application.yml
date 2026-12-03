@@ -95,6 +95,10 @@ app:
     url: https://api.siigo.com
     partner-id: Galenum # el mismo para todos los consultorios: 3 a 100 letras o números
     timeout: 120s       # Siigo recomienda esperar hasta 120 s al crear comprobantes
+  sispro: # API FEV-RIPS del Ministerio para el MUV y el CUV (muv.SisproCliente)
+    url: https://fevrips.sispro.gov.co/fevrips-api
+    app-version: 1.4.11 # la que exige LoginSISPRO; si el Ministerio la sube, el cliente la toma del error y lo avisa en el log
+    timeout: 60s
   ai:
     provider: fake            # fake | bedrock
     # Un modelo por función. Haiku 5.5 es el más económico (unas 40 veces menos que Opus); si la calidad del apoyo

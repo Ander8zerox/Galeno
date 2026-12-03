@@ -70,6 +70,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/dev/suscripciones/avisos").permitAll()
                         // Siigo simulado (facturacion.SiigoSimulado): solo existe con el perfil local
                         .requestMatchers("/api/v1/dev/siigo/**").permitAll()
+                        // API FEV-RIPS simulada (muv.SisproSimulado): solo existe con el perfil local
+                        .requestMatchers("/api/v1/dev/sispro/**").permitAll()
                         .requestMatchers("/actuator/health/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // El de selección de consultorio o uno de sesión; nunca el pendiente de la verificación en dos
                         // pasos (sería entrar sin el código), ni los de plataforma o partners
@@ -192,12 +194,13 @@ public class SecurityConfig {
     }
 
     /**
-     * El encabezado Authorization es el token de Galenum, salvo en el Siigo simulado (solo en local): ahí trae el token
-     * de Siigo, que no es un JWT de Galenum y se rechazaría con 401 antes de llegar al simulado.
+     * El encabezado Authorization es el token de Galenum, salvo en el Siigo y la API FEV-RIPS simulados (solo en local):
+     * ahí trae el token de Siigo o de SISPRO, que no es un JWT de Galenum y se rechazaría con 401 antes de llegar al simulado.
      */
     private static BearerTokenResolver tokenDeGalenum() {
         DefaultBearerTokenResolver normal = new DefaultBearerTokenResolver();
-        return request -> request.getRequestURI().startsWith("/api/v1/dev/siigo/") ? null : normal.resolve(request);
+        return request -> request.getRequestURI().startsWith("/api/v1/dev/siigo/")
+                || request.getRequestURI().startsWith("/api/v1/dev/sispro/") ? null : normal.resolve(request);
     }
 
     private static JwtAuthenticationConverter jwtAuthenticationConverter() {

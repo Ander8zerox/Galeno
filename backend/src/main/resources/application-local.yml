@@ -14,6 +14,9 @@ app:
   siigo:
     url: http://localhost:${server.port:8090}/api/v1/dev/siigo # el Siigo simulado (facturacion.SiigoSimulado)
     timeout: 10s
+  sispro:
+    url: http://localhost:${server.port:8090}/api/v1/dev/sispro # la API FEV-RIPS simulada (muv.SisproSimulado)
+    timeout: 10s
   seed:
     email: medico@demo.local
     password: Demo-Galeno-2026
