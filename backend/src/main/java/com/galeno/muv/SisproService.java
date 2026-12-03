@@ -1,6 +1,7 @@
 package com.galeno.muv;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -23,8 +24,9 @@ import com.galeno.shared.web.ApiExceptionHandler.ApiProblem;
 
 /**
  * La conexión del consultorio con la API FEV-RIPS del Ministerio (docs/diseno-rips.md, Fase 3, entrega 2): quién
- * inicia sesión en SISPRO y su sesión. La clave se pide en cada inicio de sesión y se descarta; queda el token,
- * cifrado, mientras sirve, para los envíos al MUV. Exige el módulo de RIPS.
+ * inicia sesión en SISPRO y su sesión. Por defecto la clave se pide en cada inicio de sesión y se descarta; queda el
+ * token, cifrado, mientras sirve. Si el consultorio autoriza "Recordar la clave", se guarda cifrada y Galenum renueva la
+ * sesión solo cuando el Ministerio la cierra. Exige el módulo de RIPS.
  *
  * <p>Sin {@code @Transactional}: el Ministerio puede tardar y no se retiene una conexión a la base mientras tanto.
  */
@@ -56,7 +58,7 @@ public class SisproService {
         return vista(conexiones.findFirstBy().orElse(null));
     }
 
-    /** Quién inicia sesión: su tipo y número de documento. Si cambia, la sesión anterior se descarta. */
+    /** Quién inicia sesión: su tipo y número de documento. Si cambia, la sesión y la clave recordada se descartan. */
     public ConexionSispro persona(String tipoDocumento, String numeroDocumento) {
         modulos.exigir(Modulo.RIPS);
         String tipo = tipoDocumento.trim().toUpperCase();
@@ -74,50 +76,90 @@ public class SisproService {
         return vista(conexiones.saveAndFlush(c));
     }
 
-    /** Inicia sesión en SISPRO con la clave (que no se guarda) y conserva el token cifrado. */
-    public ConexionSispro iniciarSesion(String clave) {
+    /**
+     * Inicia sesión en SISPRO y conserva el token cifrado. Sin clave, usa la recordada. {@code recordar}: guardar la
+     * clave escrita (cifrada) para renovar la sesión; en falso, se olvida la que hubiera.
+     */
+    public ConexionSispro iniciarSesion(String clave, boolean recordar) {
         modulos.exigir(Modulo.RIPS);
-        if (!cifrado.disponible()) {
-            throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Galenum aún no tiene configurado el cifrado de credenciales. Escriba a soporte.");
-        }
+        exigirCifrado();
         SisproConexion c = conexiones.findFirstBy()
                 .orElseThrow(() -> ApiProblem.badRequest("Primero guarde el documento de quien tiene el usuario de SISPRO"));
-        String nit = nitSinDigito();
-        Persona persona = new Persona(c.getTipoDocumento(), c.getNumeroDocumento());
-        Token token;
+        String contexto = TenantContext.get().toString();
+        boolean escrita = clave != null && !clave.isBlank();
+        if (!escrita && !c.claveRecordada()) {
+            throw ApiProblem.badRequest("Escriba la clave de SISPRO");
+        }
+        String usar = escrita ? clave : cifrado.descifrar(c.getClaveCifrada(), contexto);
+        UUID usuario = AuthUser.current().id();
         try {
-            token = sispro.iniciarSesion(persona, clave, nit, tipoUsuario(c.getNumeroDocumento(), nit));
+            abrirSesion(c, usar, usuario, contexto);
         } catch (SisproException e) {
-            c.cerrarSesion();
+            if (!escrita && e.status() == 400) {
+                c.olvidarClave();
+            }
             c.error(e.getMessage());
             conexiones.saveAndFlush(c);
             throw new ApiProblem(e.status() == 400 ? HttpStatus.BAD_REQUEST : HttpStatus.BAD_GATEWAY, e.getMessage());
         }
-        String contexto = TenantContext.get().toString();
-        UUID usuario = AuthUser.current().id();
-        c.sesion(cifrado.cifrar(token.valor(), contexto), token.vence(), usuario);
+        if (escrita && recordar) {
+            c.recordarClave(cifrado.cifrar(clave, contexto), usuario);
+        } else if (escrita) {
+            c.olvidarClave();
+        }
         c = conexiones.saveAndFlush(c);
-        log.info("SISPRO: {} inició sesión para el consultorio {}", usuario, contexto);
+        log.info("SISPRO: {} inició sesión para el consultorio {} (clave recordada: {})", usuario, contexto, c.claveRecordada());
         return vista(c);
     }
 
-    /** Descarta el token (la clave nunca se guardó). */
+    /** Descarta el token y la clave recordada. */
     public ConexionSispro cerrarSesion() {
         modulos.exigir(Modulo.RIPS);
         return conexiones.findFirstBy().map(c -> {
             c.cerrarSesion();
+            c.olvidarClave();
+            return vista(conexiones.saveAndFlush(c));
+        }).orElseGet(() -> vista(null));
+    }
+
+    /** Olvida la clave recordada; la sesión abierta sigue hasta que el Ministerio la cierre. */
+    public ConexionSispro olvidarClave() {
+        modulos.exigir(Modulo.RIPS);
+        return conexiones.findFirstBy().map(c -> {
+            c.olvidarClave();
             return vista(conexiones.saveAndFlush(c));
         }).orElseGet(() -> vista(null));
     }
 
     /**
-     * El token vigente del consultorio actual, para enviar al MUV; vacío si no hay sesión (hay que pedir la clave).
+     * El token vigente del consultorio actual, para enviar al MUV. Si venció y la clave está recordada, inicia sesión de
+     * nuevo (sirve en segundo plano: no usa la sesión de Galenum). Vacío si no hay cómo: hay que pedir la clave.
      */
-    public java.util.Optional<String> token() {
-        Instant ahora = Instant.now();
-        return conexiones.findFirstBy().filter(c -> c.conSesion(ahora))
-                .map(c -> cifrado.descifrar(c.getTokenCifrado(), c.getTenantId().toString()));
+    public Optional<String> token() {
+        SisproConexion c = conexiones.findFirstBy().orElse(null);
+        if (c == null) {
+            return Optional.empty();
+        }
+        String contexto = c.getTenantId().toString();
+        if (!c.conSesion(Instant.now())) {
+            if (!c.claveRecordada() || !cifrado.disponible()) {
+                return Optional.empty();
+            }
+            try {
+                abrirSesion(c, cifrado.descifrar(c.getClaveCifrada(), contexto), c.getClaveAutorizadaPor(), contexto);
+            } catch (SisproException e) {
+                if (e.status() == 400) {
+                    c.olvidarClave(); // la cambiaron en SISPRO: hay que escribirla de nuevo
+                }
+                c.error(e.getMessage());
+                conexiones.saveAndFlush(c);
+                log.info("SISPRO: no se pudo renovar la sesión del consultorio {} ({})", contexto, e.status());
+                return Optional.empty();
+            }
+            c = conexiones.saveAndFlush(c);
+            log.info("SISPRO: sesión renovada con la clave recordada del consultorio {}", contexto);
+        }
+        return Optional.of(cifrado.descifrar(c.getTokenCifrado(), contexto));
     }
 
     /** PIN si quien inicia sesión es el prestador mismo (su documento es el NIT); RE si es el representante o un delegado. */
@@ -125,29 +167,52 @@ public class SisproService {
         return numeroDocumento.equals(nit) ? "PIN" : "RE";
     }
 
+    private void abrirSesion(SisproConexion c, String clave, UUID usuario, String contexto) {
+        String nit = nitSinDigito(c.getTenantId() != null ? c.getTenantId() : TenantContext.get());
+        Token token = sispro.iniciarSesion(new Persona(c.getTipoDocumento(), c.getNumeroDocumento()), clave, nit,
+                tipoUsuario(c.getNumeroDocumento(), nit));
+        c.sesion(cifrado.cifrar(token.valor(), contexto), token.vence(), usuario);
+    }
+
+    private void exigirCifrado() {
+        if (!cifrado.disponible()) {
+            throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Galenum aún no tiene configurado el cifrado de credenciales. Escriba a soporte.");
+        }
+    }
+
     /** El NIT del consultorio como lo pide SISPRO: sin el dígito de verificación. */
-    private String nitSinDigito() {
-        String nit = identidad.consultorio(AuthUser.current().tenantId()).nit();
-        if (nit == null || nit.isBlank()) {
+    private String nitSinDigito(UUID consultorioId) {
+        String nit = nit(consultorioId);
+        if (nit == null) {
             throw ApiProblem.badRequest("El consultorio no tiene NIT: escríbalo en RIPS > Prestador");
         }
-        return nit.split("-")[0].replaceAll("\\D", "");
+        return nit;
+    }
+
+    private String nit(UUID consultorioId) {
+        String nit = identidad.consultorio(consultorioId).nit();
+        return nit == null || nit.isBlank() ? null : nit.split("-")[0].replaceAll("\\D", "");
     }
 
     private ConexionSispro vista(SisproConexion c) {
-        String nit = identidad.consultorio(AuthUser.current().tenantId()).nit();
-        String nitSispro = nit == null ? null : nit.split("-")[0].replaceAll("\\D", "");
+        String nitSispro = nit(TenantContext.get());
         if (c == null) {
-            return new ConexionSispro(null, null, nitSispro, null, false, null, null, null, null, sispro.version());
+            return new ConexionSispro(null, null, nitSispro, null, false, null, null, null, null, false, null, null,
+                    sispro.version());
         }
         Instant ahora = Instant.now();
-        String quien = c.getVerificadaPor() == null ? null : nombre(c.getVerificadaPor());
         return new ConexionSispro(c.getTipoDocumento(), c.getNumeroDocumento(), nitSispro,
                 nitSispro == null ? null : tipoUsuario(c.getNumeroDocumento(), nitSispro), c.conSesion(ahora),
-                c.conSesion(ahora) ? c.getTokenVence() : null, c.getVerificadaEn(), quien, c.getUltimoError(), sispro.version());
+                c.conSesion(ahora) ? c.getTokenVence() : null, c.getVerificadaEn(), nombre(c.getVerificadaPor()),
+                c.getUltimoError(), c.claveRecordada(), c.getClaveAutorizadaEn(), nombre(c.getClaveAutorizadaPor()),
+                sispro.version());
     }
 
     private String nombre(UUID usuarioId) {
+        if (usuarioId == null) {
+            return null;
+        }
         try {
             return identidad.profesional(usuarioId).nombre();
         } catch (RuntimeException e) {
@@ -158,10 +223,12 @@ public class SisproService {
     /**
      * @param tipoUsuario PIN (el prestador mismo) o RE (representante o delegado); lo deduce Galenum
      * @param sesionVence hasta cuándo sirve la sesión; nulo si no hay
+     * @param claveRecordada si Galenum guarda la clave (cifrada) para renovar la sesión; con quién y cuándo lo autorizó
      * @param version la del validador que Galenum le informa al Ministerio
      */
     public record ConexionSispro(String tipoDocumento, String numeroDocumento, String nit, String tipoUsuario,
                                  boolean conSesion, Instant sesionVence, Instant verificadaEn, String verificadaPor,
-                                 String ultimoError, String version) {
+                                 String ultimoError, boolean claveRecordada, Instant claveAutorizadaEn,
+                                 String claveAutorizadaPor, String version) {
     }
 }

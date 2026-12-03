@@ -3028,6 +3028,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rips/sispro/clave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["olvidarClaveSispro"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mfa/equipos": {
         parameters: {
             query?: never;
@@ -3204,6 +3220,10 @@ export interface components {
             verificadaEn?: string;
             verificadaPor?: string;
             ultimoError?: string;
+            claveRecordada?: boolean;
+            /** Format: date-time */
+            claveAutorizadaEn?: string;
+            claveAutorizadaPor?: string;
             version?: string;
         };
         PreferenciasSiigo: {
@@ -4308,7 +4328,8 @@ export interface components {
             periodoHasta?: string;
         };
         ClaveSispro: {
-            clave: string;
+            clave?: string;
+            recordar?: boolean;
         };
         AnulacionNota: {
             motivo: string;
@@ -5224,24 +5245,24 @@ export interface components {
             float?: boolean;
             number?: boolean;
             floatingPointNumber?: boolean;
-            object?: boolean;
-            binary?: boolean;
-            long?: boolean;
-            int?: boolean;
-            double?: boolean;
-            short?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            string?: boolean;
-            boolean?: boolean;
-            pojo?: boolean;
-            container?: boolean;
             bigDecimal?: boolean;
-            bigInteger?: boolean;
+            integralNumber?: boolean;
             /** @enum {string} */
             nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
-            integralNumber?: boolean;
+            container?: boolean;
             valueNode?: boolean;
+            bigInteger?: boolean;
+            long?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            double?: boolean;
+            short?: boolean;
+            object?: boolean;
+            string?: boolean;
+            pojo?: boolean;
+            boolean?: boolean;
+            int?: boolean;
+            binary?: boolean;
             missingNode?: boolean;
             embeddedValue?: boolean;
         };
@@ -10686,6 +10707,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Espacio"][];
+                };
+            };
+        };
+    };
+    olvidarClaveSispro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConexionSispro"];
                 };
             };
         };

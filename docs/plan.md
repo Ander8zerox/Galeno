@@ -328,8 +328,8 @@ cita. Faltaría:
     - ✅ Entrega 1, el CUV registrado a mano (2 de diciembre de 2026): el lote guarda el XML de la factura, recibe el
       CUV o el resultado del validador, muestra cada rechazo en su atención y un lote con CUV ya no se anula.
     - ✅ Entrega 2, conexión con SISPRO (3 de diciembre de 2026): opción A, la API central del Ministerio (la que usan
-      otros programas). Pestaña RIPS > Ministerio (SISPRO): quién tiene el usuario y "Probar conexión"; la clave no se
-      guarda, solo el token cifrado mientras sirve.
+      otros programas). Pestaña RIPS > Ministerio (SISPRO): quién tiene el usuario y "Probar conexión"; la clave solo se
+      guarda (cifrada) si el consultorio marca "Recordar la clave", para renovar la sesión solo.
     - Siguen la entrega 3 (enviar el lote y traer el CUV o los rechazos) y la 4 (notas).
   - Factura electrónica desde Galenum, con **Siigo** (diseño del 28 de noviembre de 2026 en `docs/diseno-rips.md`,
     "Fase 4"): conexión por consultorio, factura particular desde la atención, factura a EPS desde el lote de RIPS

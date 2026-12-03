@@ -38,20 +38,30 @@ public class SisproController {
         return servicio.persona(r.tipoDocumento(), r.numeroDocumento());
     }
 
-    /** Inicia sesión con la clave de SISPRO; la clave no se guarda. */
+    /**
+     * Inicia sesión en SISPRO. Sin clave, con la recordada. Con {@code recordar}, la clave escrita se guarda cifrada para
+     * renovar la sesión (lo autoriza quien la escribe); si no, no se guarda y se olvida la que hubiera.
+     */
     @PostMapping("/sesion")
     public ConexionSispro sesionSispro(@Valid @RequestBody ClaveSispro r) {
-        return servicio.iniciarSesion(r.clave());
+        return servicio.iniciarSesion(r.clave(), Boolean.TRUE.equals(r.recordar()));
     }
 
+    /** Cierra la sesión y olvida la clave recordada. */
     @DeleteMapping("/sesion")
     public ConexionSispro cerrarSesionSispro() {
         return servicio.cerrarSesion();
     }
 
+    /** Olvida la clave recordada; la sesión abierta sigue hasta que venza. */
+    @DeleteMapping("/clave")
+    public ConexionSispro olvidarClaveSispro() {
+        return servicio.olvidarClave();
+    }
+
     public record PersonaSispro(@NotBlank @Size(max = 3) String tipoDocumento, @NotBlank @Size(max = 30) String numeroDocumento) {
     }
 
-    public record ClaveSispro(@NotBlank @Size(max = 200) String clave) {
+    public record ClaveSispro(@Size(max = 200) String clave, Boolean recordar) {
     }
 }

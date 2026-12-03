@@ -220,7 +220,7 @@ export function PoliticaDatosPage() {
     <div className="login">
       <div className="card muy-ancho stack">
         <h1>Política de tratamiento de datos personales</h1>
-        <p className="alert">Borrador en revisión legal · versión 2026-10.</p>
+        <p className="alert">Borrador en revisión legal · versión 2026-12.</p>
         <p>
           Galenum es una herramienta para que consultorios médicos registren a sus pacientes, su agenda y su historia
           clínica. Cada consultorio es el <strong>responsable</strong> del tratamiento de los datos de sus pacientes;
@@ -242,6 +242,14 @@ export function PoliticaDatosPage() {
         <p>
           Los datos se almacenan cifrados en servidores de Amazon Web Services. El acceso está limitado por consultorio
           y por rol, y cada consulta a una historia queda registrada.
+        </p>
+        <h3>Credenciales de servicios externos</h3>
+        <p>
+          Para facturar, Galenum guarda cifrados el usuario y la clave de la API de Siigo que el consultorio conecta. Para
+          enviar los RIPS al Ministerio de Salud, Galenum inicia sesión en SISPRO con el usuario del consultorio y guarda,
+          cifrada, solo la sesión mientras el Ministerio la mantiene abierta. La clave de SISPRO se guarda únicamente si el
+          consultorio lo autoriza al marcar «Recordar la clave»: queda cifrada, se usa solo para iniciar sesión ante el
+          Ministerio y se borra cuando el consultorio lo decide. Nadie en Galenum puede ver estas claves.
         </p>
         <h3>Derechos</h3>
         <p>

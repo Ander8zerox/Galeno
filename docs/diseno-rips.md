@@ -1009,10 +1009,17 @@ Capitación y acuerdos de voluntades quedan para cuando Galenum maneje esas moda
 - **Pestaña RIPS > Ministerio (SISPRO)** (RIPS_GESTIONAR): el documento de quien tiene el usuario de SISPRO (CC, CE,
   PA o PT) y "Probar conexión" con la clave. `tipoUsuario`: PIN si el documento es el NIT del consultorio (el prestador
   mismo), RE si no (representante o delegado).
-- **La clave no se guarda**: viaja al Ministerio y se descarta. Queda el token cifrado (`CifradoSecretos`, V50
-  `sispro_conexiones`) hasta su vencimiento (el `exp` del JWT, con un minuto de margen; 50 minutos si no lo trae), para
-  los envíos de la entrega 3 (`SisproService.token()`). Cambiar de persona o "Cerrar sesión" lo borra.
-- API: `GET /api/v1/rips/sispro`, `PUT /api/v1/rips/sispro/persona`, `POST|DELETE /api/v1/rips/sispro/sesion`. En
+- **La sesión**: queda el token cifrado (`CifradoSecretos`, V50 `sispro_conexiones`) hasta su vencimiento (el `exp`
+  del JWT, con un minuto de margen; 50 minutos si no lo trae), para los envíos de la entrega 3 (`SisproService.token()`).
+- **La clave, solo con autorización** (decidido con el usuario el 3 de diciembre de 2026, la alternativa de
+  "Credenciales de SISPRO" como opción): la casilla "Recordar la clave", apagada por defecto, la guarda cifrada (V51) con
+  quién la autorizó y cuándo. Con ella `token()` renueva la sesión solo cuando el Ministerio la cierra (el envío en
+  segundo plano y sus reintentos no piden la clave). Sin marcarla, la clave se descarta. Se olvida con "Olvidar la
+  clave", "Cerrar sesión", al cambiar de persona, al iniciar sesión sin la casilla o si el Ministerio la rechaza al
+  renovar (la cambiaron en SISPRO); si el Ministerio no responde, se conserva. La política de datos (versión 2026-12)
+  lo menciona, junto con las credenciales de Siigo.
+- API: `GET /api/v1/rips/sispro`, `PUT /api/v1/rips/sispro/persona`, `POST|DELETE /api/v1/rips/sispro/sesion`
+  (`POST` con `{clave, recordar}`, o vacío para usar la recordada) y `DELETE /api/v1/rips/sispro/clave`. En
   local, `muv.SisproSimulado` responde como la central (clave que empieza por "mala": rechazada).
 - Pendiente para la entrega 3: confirmar con una sesión real cuánto dura el token y qué responde el MUV a una factura
   ya validada.

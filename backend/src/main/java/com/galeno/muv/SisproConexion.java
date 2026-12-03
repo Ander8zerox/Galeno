@@ -12,8 +12,8 @@ import org.hibernate.annotations.TenantId;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * La conexión del consultorio con el Ministerio (SISPRO): quién inicia sesión y el último token, cifrado. La clave no se
- * guarda nunca. Una por consultorio.
+ * La conexión del consultorio con el Ministerio (SISPRO): quién inicia sesión y el último token, cifrado. La clave solo
+ * se guarda (cifrada) si el consultorio autorizó recordarla, con quién y cuándo. Una por consultorio.
  */
 @Entity
 @Table(name = "sispro_conexiones")
@@ -32,6 +32,15 @@ class SisproConexion {
 
     @Column(name = "numero_documento", nullable = false, length = 20)
     private String numeroDocumento;
+
+    @Column(name = "clave_cifrada", length = 600)
+    private String claveCifrada;
+
+    @Column(name = "clave_autorizada_en")
+    private Instant claveAutorizadaEn;
+
+    @Column(name = "clave_autorizada_por")
+    private UUID claveAutorizadaPor;
 
     @Column(name = "token_cifrado", columnDefinition = "TEXT")
     private String tokenCifrado;
@@ -65,6 +74,7 @@ class SisproConexion {
             this.tokenVence = null;
             this.verificadaEn = null;
             this.verificadaPor = null;
+            olvidarClave();
         }
         this.tipoDocumento = tipoDocumento;
         this.numeroDocumento = numeroDocumento;
@@ -77,6 +87,25 @@ class SisproConexion {
         this.verificadaEn = Instant.now();
         this.verificadaPor = usuarioId;
         this.ultimoError = null;
+    }
+
+    /** Con la autorización de quien la escribió (casilla "Recordar la clave"). */
+    void recordarClave(String claveCifrada, UUID usuarioId) {
+        if (this.claveCifrada == null) {
+            this.claveAutorizadaEn = Instant.now();
+            this.claveAutorizadaPor = usuarioId;
+        }
+        this.claveCifrada = claveCifrada;
+    }
+
+    void olvidarClave() {
+        this.claveCifrada = null;
+        this.claveAutorizadaEn = null;
+        this.claveAutorizadaPor = null;
+    }
+
+    boolean claveRecordada() {
+        return claveCifrada != null;
     }
 
     void cerrarSesion() {
@@ -96,6 +125,9 @@ class SisproConexion {
     UUID getTenantId() { return tenantId; }
     String getTipoDocumento() { return tipoDocumento; }
     String getNumeroDocumento() { return numeroDocumento; }
+    String getClaveCifrada() { return claveCifrada; }
+    Instant getClaveAutorizadaEn() { return claveAutorizadaEn; }
+    UUID getClaveAutorizadaPor() { return claveAutorizadaPor; }
     String getTokenCifrado() { return tokenCifrado; }
     Instant getTokenVence() { return tokenVence; }
     Instant getVerificadaEn() { return verificadaEn; }
