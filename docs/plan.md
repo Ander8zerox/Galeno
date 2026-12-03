@@ -330,7 +330,10 @@ cita. Faltaría:
     - ✅ Entrega 2, conexión con SISPRO (3 de diciembre de 2026): opción A, la API central del Ministerio (la que usan
       otros programas). Pestaña RIPS > Ministerio (SISPRO): quién tiene el usuario y "Probar conexión"; la clave solo se
       guarda (cifrada) si el consultorio marca "Recordar la clave", para renovar la sesión solo.
-    - Siguen la entrega 3 (enviar el lote y traer el CUV o los rechazos) y la 4 (notas).
+    - ✅ Entrega 3, enviar el lote al Ministerio (3 de diciembre de 2026): "Enviar al Ministerio" en el lote; el envío
+      va en segundo plano, con reintentos si el Ministerio no responde, y trae el CUV o los rechazos a cada atención.
+      Falta probarlo con el usuario real de SISPRO.
+    - Sigue la entrega 4 (notas).
   - Factura electrónica desde Galenum, con **Siigo** (diseño del 28 de noviembre de 2026 en `docs/diseno-rips.md`,
     "Fase 4"): conexión por consultorio, factura particular desde la atención, factura a EPS desde el lote de RIPS
     y envío en segundo plano. Se construye contra un Siigo simulado; antes de ofrecerla, probarla con la empresa de

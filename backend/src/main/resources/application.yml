@@ -99,6 +99,8 @@ app:
     url: https://fevrips.sispro.gov.co/fevrips-api
     app-version: 1.4.11 # la que exige LoginSISPRO; si el Ministerio la sube, el cliente la toma del error y lo avisa en el log
     timeout: 60s
+    timeout-envio: 300s # el MUV puede tardar minutos con lotes grandes (el envío va en segundo plano)
+    envio-ms: 5000 # cada cuánto se revisan los envíos pendientes (rips.EnviosMuv)
   ai:
     provider: fake            # fake | bedrock
     # Un modelo por función. Haiku 5.5 es el más económico (unas 40 veces menos que Opus); si la calidad del apoyo

@@ -162,6 +162,60 @@ public class SisproService {
         return Optional.of(cifrado.descifrar(c.getTokenCifrado(), contexto));
     }
 
+    /** Las rutas de la API FEV-RIPS para cada tipo de paquete. */
+    public enum Paquete {
+        FACTURA("api/PaquetesFevRips/CargarFevRips"),
+        SIN_FACTURA("api/PaquetesFevRips/CargarRipsSinFactura");
+
+        private final String ruta;
+
+        Paquete(String ruta) {
+            this.ruta = ruta;
+        }
+    }
+
+    /** El código HTTP y el cuerpo de la respuesta del MUV (con el resultado de la validación). */
+    public record RespuestaMuv(int status, byte[] cuerpo) {
+    }
+
+    /**
+     * Entrega un paquete al MUV con la sesión del consultorio actual (sirve en segundo plano). Si el Ministerio dice que
+     * la sesión ya no sirve (401/403), la cierra y, con la clave recordada, abre otra y reintenta una vez.
+     *
+     * @throws EnvioMuvException sin sesión posible, o si el Ministerio no respondió o falló de su lado (5xx, 408, 429)
+     */
+    public RespuestaMuv enviar(Paquete paquete, String cuerpoJson) {
+        for (int vuelta = 0; vuelta < 2; vuelta++) {
+            String token = token().orElseThrow(() -> new EnvioMuvException(EnvioMuvException.Causa.SIN_SESION,
+                    "No hay sesión en SISPRO: inicie sesión en RIPS > Ministerio (SISPRO) y vuelva a enviar."));
+            SisproCliente.Respuesta r;
+            try {
+                r = sispro.cargar(token, paquete.ruta, cuerpoJson);
+            } catch (SisproException e) {
+                throw new EnvioMuvException(EnvioMuvException.Causa.PASAJERO, e.getMessage());
+            }
+            if (r.status() == 401 || r.status() == 403) {
+                conexiones.findFirstBy().ifPresent(c -> {
+                    c.cerrarSesion();
+                    conexiones.saveAndFlush(c);
+                });
+                continue;
+            }
+            if (r.status() >= 500 || r.status() == 408 || r.status() == 429) {
+                throw new EnvioMuvException(EnvioMuvException.Causa.PASAJERO,
+                        "El Ministerio (MUV) no está respondiendo bien (error " + r.status() + ").");
+            }
+            return new RespuestaMuv(r.status(), r.cuerpo());
+        }
+        throw new EnvioMuvException(EnvioMuvException.Causa.SIN_SESION,
+                "La sesión de SISPRO venció: inicie sesión en RIPS > Ministerio (SISPRO) y vuelva a enviar.");
+    }
+
+    /** Si hay cómo enviar ya: sesión abierta o clave recordada. */
+    public boolean puedeEnviar() {
+        return conexiones.findFirstBy().map(c -> c.conSesion(Instant.now()) || c.claveRecordada()).orElse(false);
+    }
+
     /** PIN si quien inicia sesión es el prestador mismo (su documento es el NIT); RE si es el representante o un delegado. */
     static String tipoUsuario(String numeroDocumento, String nit) {
         return numeroDocumento.equals(nit) ? "PIN" : "RE";

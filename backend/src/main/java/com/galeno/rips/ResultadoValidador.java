@@ -41,7 +41,8 @@ final class ResultadoValidador {
      * @param documento el número de la factura (o de la nota) que el MUV leyó
      * @param fecha     la fecha de radicación, como la escribe el MUV
      */
-    record Lectura(boolean valido, String cuv, String documento, String fecha, List<Regla> reglas) {
+    /** @param procesoId el número del proceso en el MUV; nulo si no lo trae */
+    record Lectura(boolean valido, String cuv, String documento, String fecha, List<Regla> reglas, Long procesoId) {
     }
 
     /** Dónde apunta una regla dentro del JSON del RIPS: el usuario (base 0) y, si la regla lo dice, el servicio. */
@@ -85,8 +86,10 @@ final class ResultadoValidador {
                         texto(campo(r, "PathFuente")), texto(campo(r, "Fuente"))));
             }
         }
+        JsonNode proceso = campo(raiz, "ProcesoId");
+        Long procesoId = proceso != null && proceso.canConvertToLong() ? proceso.asLong() : null;
         return new Lectura(valido, cuv, texto(campo(raiz, "NumFactura")), texto(campo(raiz, "FechaRadicacion")),
-                List.copyOf(reglas));
+                List.copyOf(reglas), procesoId);
     }
 
     /** El CUV escrito a mano, en minúsculas; {@code null} si no tiene la forma de un CUV. */

@@ -55,6 +55,7 @@ public class LotesService {
 
     private final LoteRepository lotes;
     private final LoteXmlRepository xmls;
+    private final EnvioMuvRepository envios;
     private final NotaRepository notas;
     private final PagadoresService pagadores;
     private final CobrosService cobros;
@@ -69,7 +70,7 @@ public class LotesService {
     private final IdentidadService identidad;
     private final ModulosService modulos;
 
-    LotesService(LoteRepository lotes, LoteXmlRepository xmls, NotaRepository notas, PagadoresService pagadores,
+    LotesService(LoteRepository lotes, LoteXmlRepository xmls, EnvioMuvRepository envios, NotaRepository notas, PagadoresService pagadores,
                  CobrosService cobros, DatosRipsService datos,
                  ReferenciasService referencias, RipsPacienteRepository pacientesRips,
                  RipsPrestadorRepository prestadores, RipsProfesionalRepository profesionales, PreciosService precios,
@@ -77,6 +78,7 @@ public class LotesService {
                  ModulosService modulos) {
         this.lotes = lotes;
         this.xmls = xmls;
+        this.envios = envios;
         this.notas = notas;
         this.pagadores = pagadores;
         this.cobros = cobros;
@@ -249,6 +251,7 @@ public class LotesService {
     public LoteRipsVista registrarMuv(UUID loteId, String cuvEscrito, byte[] resultado) {
         modulos.exigir(Modulo.RIPS);
         Lote lote = lote(loteId);
+        exigirSinEnvio(loteId);
         String escrito = cuvEscrito == null || cuvEscrito.isBlank() ? null : ResultadoValidador.cuv(cuvEscrito);
         if (cuvEscrito != null && !cuvEscrito.isBlank() && escrito == null) {
             throw ApiProblem.badRequest("El CUV tiene 96 caracteres: números del 0 al 9 y letras de la a a la f");
@@ -319,6 +322,7 @@ public class LotesService {
         if (lote.getEstado() == Lote.Estado.BORRADOR) {
             throw ApiProblem.conflict("Un lote en borrador no se anula: elimínelo");
         }
+        exigirSinEnvio(loteId);
         if (notas.hayVigentes(loteId)) {
             throw ApiProblem.conflict("El lote tiene notas generadas: anúlelas primero (la factura ya se corrigió con ellas)");
         }
@@ -342,6 +346,12 @@ public class LotesService {
     }
 
     // --- armado ---
+
+    private void exigirSinEnvio(UUID loteId) {
+        if (envios.existsByLoteIdAndEstado(loteId, EnvioMuv.Estado.ENVIANDO)) {
+            throw ApiProblem.conflict("El lote se está enviando al Ministerio: espere la respuesta");
+        }
+    }
 
     private Lote lote(UUID id) {
         return lotes.findById(id).orElseThrow(() -> ApiProblem.notFound("Lote no encontrado"));
@@ -467,7 +477,19 @@ public class LotesService {
                 lote.getCreadoEn(), lote.getGeneradoEn(), lote.getAnuladoEn(), lote.getMotivoAnulacion(),
                 totales(json), lista, delLote,
                 hallazgos.stream().filter(h -> h.nivel() == ArmadorRips.Nivel.RECHAZO).count(),
-                hallazgos.stream().filter(h -> h.nivel() == ArmadorRips.Nivel.AVISO).count(), muv);
+                hallazgos.stream().filter(h -> h.nivel() == ArmadorRips.Nivel.AVISO).count(), muv,
+                envios.findByLoteIdOrderByIntentoDesc(lote.getId()).stream().map(e -> new EnvioMuvVista(e.getIntento(),
+                        e.getEstado(), e.getCreadoEn(), e.getTerminadoEn(), e.getError(), e.getProcesoId(),
+                        nombreDe(e.getEnviadoPor()), e.getEstado() == EnvioMuv.Estado.ENVIANDO && e.getError() != null ? e.getProximaAccion() : null))
+                        .toList());
+    }
+
+    private String nombreDe(UUID usuarioId) {
+        try {
+            return identidad.profesional(usuarioId).nombre();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private static final java.time.format.DateTimeFormatter FECHA_HORA =
@@ -638,7 +660,17 @@ public class LotesService {
                             ArmadorRips.DatosXml xml, boolean xmlArchivo,
                             Instant creadoEn, Instant generadoEn, Instant anuladoEn, String motivoAnulacion,
                             Totales totales, List<AtencionDelLote> atenciones, List<HallazgoRips> hallazgos,
-                            long rechazos, long avisos, MuvDelLote muv) {
+                            long rechazos, long avisos, MuvDelLote muv, List<EnvioMuvVista> envios) {
+    }
+
+    /**
+     * Un envío al Ministerio, el último primero.
+     *
+     * @param error      por qué no se pudo entregar (ERROR), o el problema pasajero mientras se reintenta (ENVIANDO)
+     * @param reintentoEn cuándo se vuelve a intentar, si está esperando
+     */
+    public record EnvioMuvVista(int intento, EnvioMuv.Estado estado, Instant creadoEn, Instant terminadoEn, String error,
+                                Long procesoId, String enviadoPor, Instant reintentoEn) {
     }
 
     /**

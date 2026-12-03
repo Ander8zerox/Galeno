@@ -39,8 +39,11 @@ public class LotesController {
 
     private final LotesService lotes;
 
-    LotesController(LotesService lotes) {
+    private final EnviosMuv envios;
+
+    LotesController(LotesService lotes, EnviosMuv envios) {
         this.lotes = lotes;
+        this.envios = envios;
     }
 
     @GetMapping
@@ -117,6 +120,16 @@ public class LotesController {
             throw com.galeno.shared.web.ApiExceptionHandler.ApiProblem.badRequest("El resultado del validador pesa más de 5 MB");
         }
         return lotes.registrarMuv(id, cuv, resultado == null || resultado.isEmpty() ? null : resultado.getBytes());
+    }
+
+    /**
+     * "Enviar al Ministerio": el lote generado va al MUV en segundo plano con la sesión de SISPRO del consultorio. El
+     * resultado (CUV o rechazos) aparece en el lote; mientras tanto, {@code envios[0].estado} es ENVIANDO.
+     */
+    @PostMapping("/{id}/envio-muv")
+    public LoteRipsVista enviarMuv(@PathVariable UUID id) {
+        envios.encolar(id);
+        return lotes.obtener(id);
     }
 
     /** Si se registró por error. */

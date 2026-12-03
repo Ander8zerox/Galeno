@@ -47,15 +47,18 @@ class SisproCliente {
 
     private final URI base;
     private final Duration timeout;
+    private final Duration timeoutEnvio;
     private final HttpClient http;
     private final AtomicReference<String> version;
 
     SisproCliente(@Value("${app.sispro.url:https://fevrips.sispro.gov.co/fevrips-api}") String url,
                   @Value("${app.sispro.app-version:1.4.11}") String appVersion,
-                  @Value("${app.sispro.timeout:60s}") Duration timeout) {
+                  @Value("${app.sispro.timeout:60s}") Duration timeout,
+                  @Value("${app.sispro.timeout-envio:300s}") Duration timeoutEnvio) {
         this.base = URI.create(url.endsWith("/") ? url : url + "/");
         this.version = new AtomicReference<>(appVersion);
         this.timeout = timeout;
+        this.timeoutEnvio = timeoutEnvio;
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
@@ -90,6 +93,33 @@ class SisproCliente {
                     : "El Ministerio no aceptó el inicio de sesión en SISPRO: " + String.join(" ", errores));
         }
         return new Token(token, vencimiento(token, Instant.now()));
+    }
+
+    /** Lo que respondió el MUV a un envío: el código HTTP y el cuerpo tal cual. */
+    record Respuesta(int status, byte[] cuerpo) {
+    }
+
+    /**
+     * POST de un paquete al MUV (p. ej. api/PaquetesFevRips/CargarFevRips) con el token de LoginSISPRO. Devuelve la
+     * respuesta sea cual sea el código: el resultado de la validación viene en el cuerpo (también con 4xx). Solo lanza
+     * {@link SisproException} si no hubo respuesta.
+     */
+    Respuesta cargar(String token, String ruta, String cuerpoJson) {
+        HttpRequest req = HttpRequest.newBuilder(base.resolve(ruta))
+                .header("Content-Type", "application/json").header("Accept", "application/json")
+                .header("Authorization", "Bearer " + token).timeout(timeoutEnvio)
+                .POST(HttpRequest.BodyPublishers.ofString(cuerpoJson, StandardCharsets.UTF_8)).build();
+        try {
+            HttpResponse<byte[]> resp = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            log.info("MUV respondió {} a {}", resp.statusCode(), ruta);
+            return new Respuesta(resp.statusCode(), resp.body());
+        } catch (IOException e) {
+            log.warn("El MUV no respondió ({}): {}", ruta, e.toString());
+            throw new SisproException(0, "El Ministerio (MUV) no respondió.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new SisproException(0, "Se interrumpió el envío al Ministerio (MUV)");
+        }
     }
 
     String version() {
