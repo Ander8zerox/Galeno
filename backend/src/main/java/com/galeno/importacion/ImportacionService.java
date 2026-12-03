@@ -130,7 +130,7 @@ public class ImportacionService {
     public record LoteVista(UUID id, LoteImportacion.Origen origen, LoteImportacion.Estado estado, int archivos,
                             int facturas, List<String> prestadores, int pacientes, int atenciones, int errores,
                             int omitidos, long incluidos, Resultado resultado, List<String> erroresArchivo,
-                            Instant creadoEn, Instant confirmadoEn, Instant deshechoEn) {
+                            Instant creadoEn, Instant confirmadoEn, Instant deshechoEn, boolean porSoporte) {
     }
 
     /** {@code atenciones} va vacío si quien consulta no puede ver historias (p. ej. un ADMIN sin rol clínico). */
@@ -267,6 +267,17 @@ public class ImportacionService {
     @Transactional
     public LoteVista crearDesdeListado(ArchivoSubido archivo, MapeoColumnas mapeo) {
         return vista(listado.crear(archivo.nombre(), archivo.contenido(), mapeo), List.of());
+    }
+
+    /**
+     * Soporte de Galenum sube la plantilla a nombre del consultorio (se llama con su tenant fijado): el lote queda en
+     * revisión, marcado como de soporte, y lo confirma el consultorio.
+     */
+    @Transactional
+    public LoteVista crearDesdePlantillaPorSoporte(ArchivoSubido archivo) {
+        LoteImportacion l = plantilla.crear(archivo.nombre(), archivo.contenido());
+        l.marcarPorSoporte();
+        return vista(l, List.of());
     }
 
     /** Arma el lote en revisión de la plantilla de Galenum (pacientes y atenciones). */
@@ -512,7 +523,7 @@ public class ImportacionService {
                 l.getPacientes(), l.getAtenciones(), l.getErrores(), l.getOmitidos(),
                 registros.countByLoteIdAndIncluidoTrue(l.getId()),
                 l.getResultado() == null ? null : mapper.readValue(l.getResultado(), Resultado.class), erroresArchivo,
-                l.getCreadoEn(), l.getConfirmadoEn(), l.getDeshechoEn());
+                l.getCreadoEn(), l.getConfirmadoEn(), l.getDeshechoEn(), l.isPorSoporte());
     }
 
     private RegistroVista vista(RegistroImportacion r, LoteImportacion.Origen origen, String nombreActual, boolean clinico) {

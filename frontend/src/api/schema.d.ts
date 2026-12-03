@@ -1300,6 +1300,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plataforma/consultorios/{id}/importaciones/plantilla": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["subirPlantilla"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plataforma/consultorios/{id}/cortesia": {
         parameters: {
             query?: never;
@@ -1629,7 +1645,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["subirPlantilla"];
+        post: operations["subirPlantilla_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3869,6 +3885,7 @@ export interface components {
             confirmadoEn?: string;
             /** Format: date-time */
             deshechoEn?: string;
+            porSoporte?: boolean;
         };
         Resultado: {
             /** Format: int32 */
@@ -5272,30 +5289,30 @@ export interface components {
             finalizadoEn?: string;
         };
         JsonNode: {
-            short?: boolean;
-            binary?: boolean;
-            int?: boolean;
-            string?: boolean;
-            pojo?: boolean;
-            long?: boolean;
-            object?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            double?: boolean;
-            boolean?: boolean;
             array?: boolean;
             empty?: boolean;
             null?: boolean;
             float?: boolean;
             number?: boolean;
             floatingPointNumber?: boolean;
+            string?: boolean;
+            object?: boolean;
+            pojo?: boolean;
+            short?: boolean;
+            int?: boolean;
+            long?: boolean;
+            boolean?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            binary?: boolean;
+            double?: boolean;
             bigInteger?: boolean;
-            bigDecimal?: boolean;
-            container?: boolean;
             integralNumber?: boolean;
             /** @enum {string} */
             nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            container?: boolean;
             valueNode?: boolean;
+            bigDecimal?: boolean;
             missingNode?: boolean;
             embeddedValue?: boolean;
         };
@@ -8097,6 +8114,35 @@ export interface operations {
             };
         };
     };
+    subirPlantilla: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    archivo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoteVista"];
+                };
+            };
+        };
+    };
     cortesia: {
         parameters: {
             query?: never;
@@ -8602,7 +8648,7 @@ export interface operations {
             };
         };
     };
-    subirPlantilla: {
+    subirPlantilla_1: {
         parameters: {
             query?: never;
             header?: never;

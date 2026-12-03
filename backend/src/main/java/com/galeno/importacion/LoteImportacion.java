@@ -80,6 +80,10 @@ class LoteImportacion {
     @JdbcTypeCode(SqlTypes.JSON)
     private String resultado;
 
+    /** Lo subió soporte de Galenum desde la consola de la plataforma (el consultorio lo revisa y confirma). */
+    @Column(name = "por_soporte", nullable = false)
+    private boolean porSoporte;
+
     @Column(name = "creado_por", nullable = false, updatable = false)
     private UUID creadoPor;
 
@@ -104,6 +108,14 @@ class LoteImportacion {
         this.omitidos = omitidos;
         this.creadoPor = creadoPor;
         this.creadoEn = Instant.now();
+    }
+
+    void marcarPorSoporte() {
+        this.porSoporte = true;
+    }
+
+    boolean isPorSoporte() {
+        return porSoporte;
     }
 
     void totales(int pacientes, int atenciones, int errores) {

@@ -71,7 +71,7 @@ export function ImportarPage() {
                 {lotes.data.items.map((l) => (
                   <tr key={l.id}>
                     <td>{fechaHora.format(new Date(l.creadoEn!))}</td>
-                    <td>{ORIGEN[l.origen!]}</td>
+                    <td>{ORIGEN[l.origen!]}{l.porSoporte && <span className="badge">Cargado por soporte</span>}</td>
                     <td><EstadoLote estado={l.estado!} /></td>
                     <td>{l.pacientes}</td>
                     <td>{l.origen === "PACIENTES_LISTADO" ? "—" : l.atenciones}</td>
@@ -236,6 +236,12 @@ export function LoteImportacionPage() {
         <h1>{ORIGEN[lote.origen!]} del {fechaHora.format(new Date(lote.creadoEn!))}</h1>
         <EstadoLote estado={lote.estado!} />
       </div>
+      {lote.porSoporte && enRevision && (
+        <p className="alert alert-warn">
+          El equipo de soporte de Galenum cargó este archivo a su nombre. Revise los pacientes y las atenciones: nada entra
+          a las historias hasta que usted pulse Confirmar. Si no pidió esta carga, descártela.
+        </p>
+      )}
 
       <div className="card stack">
         <div className="row">
