@@ -577,7 +577,7 @@ function CargarHistorial({ consultorioId, onCerrar }: { consultorioId: string; o
     <div className="stack">
       <p className="muted small">
         Suba la plantilla de Galenum (.xlsx) que llenó con el consultorio. Queda en revisión: el consultorio la revisa y la
-        confirma en Importar historias, y a sus administradores les llega un correo. Usted solo ve los totales.
+        confirma (botón «Importar») en Importar historias, y a sus administradores les llega un correo. Usted solo ve los totales.
       </p>
       {lote ? (
         <div className="alert alert-ok">

@@ -239,7 +239,7 @@ export function LoteImportacionPage() {
       {lote.porSoporte && enRevision && (
         <p className="alert alert-warn">
           El equipo de soporte de Galenum cargó este archivo a su nombre. Revise los pacientes y las atenciones: nada entra
-          a las historias hasta que usted pulse Confirmar. Si no pidió esta carga, descártela.
+          a las historias hasta que usted pulse «Importar». Si no pidió esta carga, descártela.
         </p>
       )}
 
