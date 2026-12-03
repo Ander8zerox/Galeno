@@ -670,9 +670,9 @@ public class HistoriaService {
      * {@link #clavesImportadas} (para importar miles sin una consulta por atención). La base igual rechaza un duplicado.
      */
     @Transactional
-    public void importarAtencionNueva(UUID pacienteId, java.time.Instant fecha, AtencionImportada contenido,
+    public UUID importarAtencionNueva(UUID pacienteId, java.time.Instant fecha, AtencionImportada contenido,
                                       List<Diagnostico> diagnosticos, String clave, UUID loteId) {
-        atenciones.save(Atencion.importada(pacienteId, fecha, contenido, diagnosticos, clave, loteId));
+        return atenciones.save(Atencion.importada(pacienteId, fecha, contenido, diagnosticos, clave, loteId)).getId();
     }
 
     /** Como {@link #importarAtencion(UUID, java.time.Instant, String, String, List, String, UUID)}, con el contenido clínico. */
@@ -717,6 +717,7 @@ public class HistoriaService {
         atenciones.borrarProcedimientosDelLote(loteId, tenant);
         atenciones.borrarOrdenesDelLote(loteId, tenant);
         atenciones.borrarFactoresDelLote(loteId, tenant);
+        atenciones.borrarFormatosDelLote(loteId, tenant);
         return atenciones.borrarDelLote(loteId, tenant);
     }
 

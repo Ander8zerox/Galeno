@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.galeno.formatos.DefinicionFormato;
 import com.galeno.historia.Diagnostico;
 import com.galeno.importacion.LectorTabla.Tabla;
 import com.galeno.importacion.ListadoPacientes.Campo;
@@ -26,6 +27,8 @@ import com.galeno.importacion.ListadoPacientes.Mapeo;
 import com.galeno.importacion.ListadoPacientes.OrdenNombre;
 import com.galeno.pacientes.ExtrasPersona;
 import com.galeno.pacientes.Nombres;
+
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Lee la plantilla de importación de Galenum: un .xlsx con las hojas «Pacientes» y «Atenciones» y columnas fijas (se
@@ -87,11 +90,23 @@ final class PlantillaGalenum {
     record Dx(String codigo, boolean principal, Diagnostico.Tipo tipo) {
     }
 
-    /** Una fila de la hoja Atenciones ya validada (los textos, recortados a lo que admite la atención). */
+    /**
+     * Una fila de la hoja Atenciones ya validada (los textos, recortados a lo que admite la atención). {@code formatos}:
+     * los de especialidad que trae para ella (se agregan al leer sus hojas).
+     */
     record AtencionFila(int fila, String clave, LocalDateTime fecha, String profesional, String registroMedico,
                         String motivo, String enfermedadActual, String revision, String examen, Integer taSistolica,
                         Integer taDiastolica, Integer fc, Integer fr, BigDecimal temperatura, Integer saturacion,
-                        BigDecimal peso, BigDecimal talla, List<Dx> diagnosticos, String analisis, String plan) {
+                        BigDecimal peso, BigDecimal talla, List<Dx> diagnosticos, String analisis, String plan,
+                        List<FormatoFila> formatos) {
+    }
+
+    /** Un formato de especialidad con su hoja en la plantilla (ver {@link HojaFormato}). */
+    record FormatoHoja(String codigo, String nombre, String hoja, DefinicionFormato definicion) {
+    }
+
+    /** Las respuestas de un formato para una atención, leídas de su hoja (la fila, para los mensajes). */
+    record FormatoFila(String codigo, String nombre, String hoja, int fila, ObjectNode respuestas) {
     }
 
     /** Un paciente de la plantilla: su fila en la hoja Pacientes (si está) y sus atenciones. */
@@ -118,6 +133,11 @@ final class PlantillaGalenum {
     }
 
     static Resultado leer(Map<String, Tabla> hojas) {
+        return leer(hojas, List.of());
+    }
+
+    /** @param formatos los formatos de especialidad cuyas hojas se leen si están en el archivo (pueden no estar) */
+    static Resultado leer(Map<String, Tabla> hojas, List<FormatoHoja> formatos) {
         Tabla pacientes = hoja(hojas, HOJA_PACIENTES);
         Tabla atenciones = hoja(hojas, HOJA_ATENCIONES);
         if (pacientes == null || atenciones == null) {
@@ -189,7 +209,62 @@ final class PlantillaGalenum {
                 p.atenciones.add(a);
             }
         }
+        for (FormatoHoja f : formatos) {
+            Tabla t = hoja(hojas, f.hoja());
+            if (t != null) {
+                omitidas += ligarFormato(f, t, porDocumento, sueltos);
+            }
+        }
         return new Resultado(porDocumento, sueltos, omitidas);
+    }
+
+    /**
+     * Cada fila de la hoja del formato va a la atención del mismo paciente con el mismo «ID en el sistema anterior» o,
+     * sin ID, con la misma fecha (y hora, si la trae). Devuelve cuántas filas no se pudieron ligar.
+     */
+    private static int ligarFormato(FormatoHoja f, Tabla t, Map<String, PacienteFila> porDocumento, List<String> sueltos) {
+        Map<Integer, List<String>> avisos = new LinkedHashMap<>();
+        List<HojaFormato.FilaFormato> filas = HojaFormato.leer(f.hoja(), t, f.definicion(), sueltos, avisos);
+        int sinLigar = 0;
+        for (HojaFormato.FilaFormato ff : filas) {
+            String prefijo = f.hoja() + ", fila " + ff.fila() + ": ";
+            PacienteFila p = porDocumento.get(ff.tipoDocumento() + " " + ff.numeroDocumento());
+            if (p == null || p.atenciones.isEmpty()) {
+                sueltos.add(prefijo + ff.tipoDocumento() + " " + ff.numeroDocumento()
+                        + " no tiene atenciones en la hoja Atenciones; no se importa");
+                sinLigar++;
+                continue;
+            }
+            p.advertencias.addAll(avisos.getOrDefault(ff.fila(), List.of()));
+            if (ff.respuestas() == null) {
+                continue;
+            }
+            List<AtencionFila> candidatas;
+            if (ff.idAnterior() != null) {
+                String clave = "plantilla:" + recortar(ff.idAnterior().strip(), 140);
+                candidatas = p.atenciones.stream().filter(a -> a.clave().equals(clave)).toList();
+            } else {
+                candidatas = p.atenciones.stream().filter(a -> a.fecha().toLocalDate().equals(ff.dia())
+                        && (ff.hora() == null || a.fecha().toLocalTime().equals(ff.hora()))).toList();
+            }
+            if (candidatas.size() != 1) {
+                p.advertencias.add(prefijo + (candidatas.isEmpty()
+                        ? "no hay una atención de este paciente en la hoja Atenciones con " + (ff.idAnterior() != null
+                                ? "ese ID en el sistema anterior" : "esa fecha" + (ff.hora() != null ? " y hora" : ""))
+                        : "hay " + candidatas.size() + " atenciones ese día: agregue la hora o el ID en el sistema anterior")
+                        + "; no se importa");
+                sinLigar++;
+                continue;
+            }
+            AtencionFila a = candidatas.getFirst();
+            if (a.formatos().stream().anyMatch(x -> x.codigo().equals(f.codigo()))) {
+                p.advertencias.add(prefijo + "la atención ya tiene esta hoja en otra fila; se usa la primera");
+                sinLigar++;
+                continue;
+            }
+            a.formatos().add(new FormatoFila(f.codigo(), f.nombre(), f.hoja(), ff.fila(), ff.respuestas()));
+        }
+        return sinLigar;
     }
 
     // --- hoja Pacientes ---
@@ -303,7 +378,7 @@ final class PlantillaGalenum {
                 entero(fila, c, ColA.SATURACION, 40, 100, "saturación", prefijo, advertencias),
                 decimal(fila, c, ColA.PESO, "0.3", "400", "peso", prefijo, advertencias),
                 decimal(fila, c, ColA.TALLA, "20", "250", "talla", prefijo, advertencias),
-                dx, recortarTexto(analisis), recortarTexto(plan));
+                dx, recortarTexto(analisis), recortarTexto(plan), new ArrayList<>());
     }
 
     static Diagnostico.Tipo tipoDiagnostico(String s) {

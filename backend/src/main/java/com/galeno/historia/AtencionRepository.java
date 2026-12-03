@@ -35,6 +35,12 @@ interface AtencionRepository extends JpaRepository<Atencion, UUID> {
             + "WHERE a.lote_importacion_id = :loteId AND a.tenant_id = :tenantId", nativeQuery = true)
     int borrarDiagnosticosDelLote(UUID loteId, UUID tenantId);
 
+    /** Los formatos diligenciados que trajo la plantilla (p. ej. la historia neumológica). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "DELETE f FROM atencion_formatos f JOIN atenciones a ON a.id = f.atencion_id "
+            + "WHERE a.lote_importacion_id = :loteId AND a.tenant_id = :tenantId", nativeQuery = true)
+    int borrarFormatosDelLote(UUID loteId, UUID tenantId);
+
     @org.springframework.data.jpa.repository.Modifying
     @Query(value = "DELETE d FROM atencion_procedimientos d JOIN atenciones a ON a.id = d.atencion_id "
             + "WHERE a.lote_importacion_id = :loteId AND a.tenant_id = :tenantId", nativeQuery = true)
