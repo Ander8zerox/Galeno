@@ -65,7 +65,8 @@ class MotorFormatosTest {
 
     @Test
     void losFormatosDeNeumologiaEstanBienDefinidos() throws Exception {
-        for (String nombre : new String[] {"neumologia.historia.v1.json", "neumologia.complementos.v1.json"}) {
+        for (String nombre : new String[] {"neumologia.historia.v1.json", "neumologia.historia.v2.json",
+                "neumologia.complementos.v1.json"}) {
             try (InputStream in = getClass().getResourceAsStream("/formatos/" + nombre)) {
                 var archivo = CatalogoFormatos.leer(in, nombre);
                 assertThat(archivo.codigo()).startsWith("neumologia.");
