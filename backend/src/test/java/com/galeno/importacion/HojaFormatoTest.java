@@ -29,8 +29,8 @@ class HojaFormatoTest {
 
     private static final JsonMapper JSON = JsonMapper.builder()
             .disable(tools.jackson.databind.DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
-    private static final DefinicionFormato HISTORIA = definicion("neumologia.historia");
-    private static final DefinicionFormato COMPLEMENTOS = definicion("neumologia.complementos");
+    private static final DefinicionFormato HISTORIA = definicion("neumologia.historia.v2");
+    private static final DefinicionFormato COMPLEMENTOS = definicion("neumologia.complementos.v1");
     private static final List<FormatoHoja> FORMATOS = List.of(
             new FormatoHoja("neumologia.historia", "Historia neumológica", "Neumología - Historia", HISTORIA),
             new FormatoHoja("neumologia.complementos", "Neumología: complementos", "Neumología - Complementos", COMPLEMENTOS));
@@ -139,8 +139,9 @@ class HojaFormatoTest {
 
     // --- ayudas ---
 
-    private static DefinicionFormato definicion(String codigo) {
-        try (InputStream in = HojaFormatoTest.class.getResourceAsStream("/formatos/" + codigo + ".v1.json")) {
+    /** La versión que usa la plantilla: la última publicada del formato ({@code "neumologia.historia.v2"}). */
+    private static DefinicionFormato definicion(String archivo) {
+        try (InputStream in = HojaFormatoTest.class.getResourceAsStream("/formatos/" + archivo + ".json")) {
             return JSON.treeToValue(JSON.readTree(in).get("definicion"), DefinicionFormato.class);
         } catch (IOException e) {
             throw new IllegalStateException(e);
