@@ -126,6 +126,11 @@ partner se inscribe → la plataforma lo aprueba (código) → consultorio se re
 ## Historia clínica
 
 - **Atención.** Motivo, enfermedad actual, antecedentes (se precargan del paciente), revisión por sistemas, signos vitales, examen físico, diagnósticos CIE-10 con tipo RIPS (impresión diagnóstica, confirmado nuevo o repetido), análisis y plan.
+- **Secciones plegadas.** Cada profesional puede ver plegados los signos vitales, la revisión por sistemas y el examen físico. Está pensado para especialidades que no los usan, como odontología.
+  - Siguen disponibles: cada sección se abre con un clic, y arranca abierta si ya tiene datos (por ejemplo, los signos de la preconsulta).
+  - La preferencia es de la persona: `perfiles_medicos.plegar_generales` (V54), con `GET` y `PUT /api/v1/preferencias`. Se cambia desde la misma atención.
+  - Sin preferencia guardada, se pliegan si la especialidad contiene «odont» (sin tildes ni mayúsculas).
+  - No cambia qué se guarda ni qué sale en la atención firmada o en el PDF.
 - **Borrador → firmada.** El borrador solo lo ven y editan su autor. Tiene bloqueo optimista: si otra pestaña guardó antes, la API responde 409. Para firmar se exigen motivo de consulta y exactamente un diagnóstico principal; se guarda una copia del registro médico y del nombre del médico.
 - **Inmutable.** Una atención firmada no se edita ni se elimina (Res. 1995). Las correcciones son **notas aclaratorias**, también inmutables y con su autor.
 - **Historia compartida.** Todos los médicos del consultorio ven las atenciones firmadas. Secretarios y administradores sin rol médico no ven la historia.

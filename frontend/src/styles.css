@@ -550,3 +550,7 @@ a.evento:hover { background: var(--primary-soft); box-shadow: var(--shadow-md); 
 .pasos-muv { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
 .envios-muv { list-style: none; padding-left: 0; margin-top: .4rem; }
 .btn-link.inicio { justify-self: start; text-align: left; }
+
+/* Secciones plegables de la atención (signos vitales, revisión por sistemas, examen físico) */
+.plegable > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.plegable[open] > summary { margin-bottom: 8px; }

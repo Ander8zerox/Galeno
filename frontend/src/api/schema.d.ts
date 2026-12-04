@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/preferencias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver"];
+        put: operations["cambiar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/preconsulta/citas/{citaId}": {
         parameters: {
             query?: never;
@@ -2571,7 +2587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ver"];
+        get: operations["ver_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3611,6 +3627,12 @@ export interface components {
             facturaPagoModerador?: string;
             registroSiras?: string;
             pideSiras?: boolean;
+        };
+        CambioPreferencias: {
+            plegarGenerales: boolean;
+        };
+        Preferencias: {
+            plegarGenerales?: boolean;
         };
         PreconsultaRequest: {
             motivoConsulta?: string;
@@ -5293,26 +5315,26 @@ export interface components {
             empty?: boolean;
             null?: boolean;
             float?: boolean;
-            number?: boolean;
-            floatingPointNumber?: boolean;
             string?: boolean;
-            object?: boolean;
-            pojo?: boolean;
             short?: boolean;
-            int?: boolean;
-            long?: boolean;
-            boolean?: boolean;
             /** @deprecated */
             textual?: boolean;
             binary?: boolean;
+            long?: boolean;
             double?: boolean;
-            bigInteger?: boolean;
-            integralNumber?: boolean;
-            /** @enum {string} */
-            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            object?: boolean;
+            boolean?: boolean;
+            pojo?: boolean;
+            int?: boolean;
+            number?: boolean;
+            floatingPointNumber?: boolean;
             container?: boolean;
+            integralNumber?: boolean;
             valueNode?: boolean;
             bigDecimal?: boolean;
+            /** @enum {string} */
+            nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
+            bigInteger?: boolean;
             missingNode?: boolean;
             embeddedValue?: boolean;
         };
@@ -6061,6 +6083,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CobroVista"];
+                };
+            };
+        };
+    };
+    ver: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Preferencias"];
+                };
+            };
+        };
+    };
+    cambiar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioPreferencias"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Preferencias"];
                 };
             };
         };
@@ -10110,7 +10176,7 @@ export interface operations {
             };
         };
     };
-    ver: {
+    ver_1: {
         parameters: {
             query?: never;
             header?: never;
