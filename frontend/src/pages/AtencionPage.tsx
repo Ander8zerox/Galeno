@@ -31,6 +31,7 @@ import { useModuloActivo } from "../features/rips/modulos";
 import { PlanEnAtencion, usePlanDelPaciente } from "../features/tratamiento/PlanEnAtencion";
 import { DatosEncuentro, EncuentroLectura, encuentroDe } from "../features/historia/DatosEncuentro";
 import { FactoresEditor, OrdenesEditor, OrdenesFactoresLectura, factoresDe, ordenesDe, sugerirFactores } from "../features/historia/OrdenesFactores";
+import { Plegable, usePlegarGenerales } from "../features/historia/Plegables";
 
 type Atencion = Schemas["AtencionVista"];
 
@@ -119,6 +120,7 @@ function EditorAtencion({ atencion, paciente }: { atencion: Atencion; paciente?:
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [form, setForm] = useState<Form>(() => aForm(atencion));
+  const plegar = usePlegarGenerales();
   const [dx, setDx] = useState<DiagnosticoForm[]>(() => (atencion.diagnosticos ?? []).map((d) => ({ ...d }) as DiagnosticoForm));
   const [version, setVersion] = useState(atencion.version ?? 0);
   const [confirmando, setConfirmando] = useState(false);
@@ -242,20 +244,35 @@ function EditorAtencion({ atencion, paciente }: { atencion: Atencion; paciente?:
       </div>
 
       <div className="card stack">
-        {TEXTOS.map(([k, label]) => (
+        {TEXTOS.filter(([k]) => k !== "revisionSistemas").map(([k, label]) => (
           <label key={k}>{label}
             {k === "motivoConsulta" ? <input value={form[k]} onChange={set(k)} /> : <textarea rows={k === "enfermedadActual" ? 4 : 2} value={form[k]} onChange={set(k)} />}
           </label>
         ))}
+        <Plegable titulo="Revisión por sistemas" plegado={plegar.plegado} conDatos={!!form.revisionSistemas.trim()}>
+          {plegar.plegado
+            ? <textarea aria-label="Revisión por sistemas" rows={2} value={form.revisionSistemas} onChange={set("revisionSistemas")} />
+            : <label>Revisión por sistemas<textarea rows={2} value={form.revisionSistemas} onChange={set("revisionSistemas")} /></label>}
+        </Plegable>
       </div>
 
       <div className="card stack">
-        <h3>Signos vitales {imc && <span className="muted small">· IMC {imc}</span>}</h3>
-        <div className="signos">
-          {SIGNOS.map(([k, label]) => (
-            <label key={k}>{label}<input inputMode="decimal" value={form[k]} onChange={set(k)} /></label>
-          ))}
-        </div>
+        <Plegable titulo="Signos vitales" plegado={plegar.plegado} conDatos={SIGNOS.some(([k]) => !!form[k].trim())}
+          encabezado={<h3>Signos vitales {imc && <span className="muted small">· IMC {imc}</span>}</h3>}>
+          <div className="signos">
+            {SIGNOS.map(([k, label]) => (
+              <label key={k}>{label}<input inputMode="decimal" value={form[k]} onChange={set(k)} /></label>
+            ))}
+          </div>
+        </Plegable>
+        <p className="small muted">
+          {plegar.plegado
+            ? "Signos vitales, revisión por sistemas y examen físico se muestran plegados para usted. "
+            : "¿No usa signos vitales, revisión por sistemas ni examen físico (por ejemplo, en odontología)? "}
+          <button type="button" className="btn-link" disabled={plegar.cambiando} onClick={() => plegar.cambiar(!plegar.plegado)}>
+            {plegar.plegado ? "Mostrarlos siempre abiertos" : "Plegarlos en mis atenciones"}
+          </button>
+        </p>
       </div>
 
       <DatosEncuentro valor={encuentro} onChange={setEncuentro} rips={rips} />
@@ -291,7 +308,11 @@ function EditorAtencion({ atencion, paciente }: { atencion: Atencion; paciente?:
         onRespuestas={(id, r) => setRespuestas({ ...respuestas, [id]: r })} onCambio={cambioFormatos} />
 
       <div className="card stack">
-        <label>Examen físico<textarea rows={4} value={form.examenFisico} onChange={set("examenFisico")} /></label>
+        <Plegable titulo="Examen físico" plegado={plegar.plegado} conDatos={!!form.examenFisico.trim()}>
+          {plegar.plegado
+            ? <textarea aria-label="Examen físico" rows={4} value={form.examenFisico} onChange={set("examenFisico")} />
+            : <label>Examen físico<textarea rows={4} value={form.examenFisico} onChange={set("examenFisico")} /></label>}
+        </Plegable>
         <h3>Diagnósticos</h3>
         <DiagnosticosEditor value={dx} onChange={setDx} paciente={paciente} />
         {conProcedimientos && (
