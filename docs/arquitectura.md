@@ -127,6 +127,9 @@ partner se inscribe → la plataforma lo aprueba (código) → consultorio se re
 
 - **Atención.** Motivo, enfermedad actual, antecedentes (se precargan del paciente), revisión por sistemas, signos vitales, examen físico, diagnósticos CIE-10 con tipo RIPS (impresión diagnóstica, confirmado nuevo o repetido), análisis y plan.
 - **Secciones plegadas.** Cada profesional puede ver plegados los signos vitales, la revisión por sistemas y el examen físico. Está pensado para especialidades que no los usan, como odontología.
+- **Logo del profesional.** Cada profesional sube su logo en «Mi logo» (`/api/v1/preferencias/logo`, HISTORIA_REGISTRAR). Hay uno por profesional en cada consultorio (`logos_profesionales`), PNG o JPG de hasta 300 KB y 2000 px. El servidor revisa los bytes y no acepta SVG; la pantalla lo reduce a 600 px antes de subirlo.
+  - Va en el encabezado de los documentos que genera: atención, órdenes, formatos, fórmula y presupuesto (`IdentidadService.consultorioDelDocumento`). La historia completa lo lleva solo si todas sus atenciones son del mismo profesional. El nombre y el NIT del consultorio siguen en el encabezado.
+  - Los PDF se arman al pedirlos: si cambia el logo, cambia también en los documentos de atenciones ya firmadas.
   - Siguen disponibles: cada sección se abre con un clic, y arranca abierta si ya tiene datos (por ejemplo, los signos de la preconsulta).
   - La preferencia es de la persona: `perfiles_medicos.plegar_generales` (V54), con `GET` y `PUT /api/v1/preferencias`. Se cambia desde la misma atención.
   - Sin preferencia guardada, se pliegan si la especialidad contiene «odont» (sin tildes ni mayúsculas).

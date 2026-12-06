@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Blocks, BookOpen, CalendarDays, ClipboardList, CreditCard, FileUp, ReceiptText, Tags, ShieldCheck, Users, UsersRound } from "lucide-react";
+import { Blocks, BookOpen, CalendarDays, ClipboardList, CreditCard, FileUp, ImageIcon, ReceiptText, Tags, ShieldCheck, Users, UsersRound } from "lucide-react";
 import { Shell, type ItemMenu } from "./components/Shell";
 import { VigiaCorreoProvider } from "./features/pacientes/VigiaCorreo";
 import { Bienvenida } from "./components/Bienvenida";
@@ -22,6 +22,7 @@ import { AgendaPage } from "./pages/AgendaPage";
 import { AtencionPage } from "./pages/AtencionPage";
 import { ImportarPage, LoteImportacionPage } from "./pages/ImportarPage";
 import { FormatosPage } from "./pages/FormatosPage";
+import { LogoProfesionalPage } from "./features/historia/LogoProfesional";
 import { ModulosPage } from "./pages/ModulosPage";
 import { RipsPage } from "./pages/RipsPage";
 import { PreciosPage } from "./pages/PreciosPage";
@@ -61,6 +62,7 @@ export function App() {
     ...(!rips && puede("RIPS_GESTIONAR") ? [{ etiqueta: "Precios", icono: Tags, to: "/precios" }] : []),
     ...(puede("MODULOS_GESTIONAR") ? [{ etiqueta: "Módulos", icono: Blocks, to: "/modulos" }] : []),
     ...(puede("SUSCRIPCION_GESTIONAR") ? [{ etiqueta: "Suscripción", icono: CreditCard, to: "/suscripcion" }] : []),
+    ...(puede("HISTORIA_REGISTRAR") ? [{ etiqueta: "Mi logo", icono: ImageIcon, to: "/mi-logo" }] : []),
     { etiqueta: "Seguridad", icono: ShieldCheck, to: "/seguridad" },
     // Solo con sesión: la guía no está en la web pública
     {
@@ -96,6 +98,7 @@ export function App() {
           {puede("RIPS_GESTIONAR") && <Route path="/precios" element={rips ? <Navigate to="/rips?pestana=precios" replace /> : <PreciosPage />} />}
           {puede("AGENDA_GESTIONAR") && <Route path="/agenda" element={<AgendaPage />} />}
           <Route path="/seguridad" element={<SeguridadPage />} />
+          <Route path="/mi-logo" element={<LogoProfesionalPage />} />
           <Route path="*" element={<Navigate to={puede("AGENDA_GESTIONAR") ? "/agenda" : "/pacientes"} replace />} />
         </Routes>
       </VigiaCorreoProvider>

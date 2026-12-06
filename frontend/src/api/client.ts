@@ -51,11 +51,20 @@ export async function problema(res: Response): Promise<ApiError> {
 }
 
 /** Sube un archivo (multipart). openapi-fetch no maneja bien FormData, así que va con fetch directo. */
-export async function subirArchivo<T>(ruta: string, datos: FormData): Promise<T> {
-  const res = await fetch(ruta, { method: "POST", body: datos, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+export async function subirArchivo<T>(ruta: string, datos: FormData, metodo: "POST" | "PUT" = "POST"): Promise<T> {
+  const res = await fetch(ruta, { method: metodo, body: datos, headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (res.status === 401) onUnauthorized();
   if (!res.ok) throw await problema(res);
-  return (await res.json()) as T;
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** Una imagen protegida (con el token) como URL local para un <img>; null si no existe (404). */
+export async function urlDeImagen(ruta: string): Promise<string | null> {
+  const res = await fetch(ruta, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (res.status === 401) onUnauthorized();
+  if (res.status === 404) return null;
+  if (!res.ok) throw await problema(res);
+  return URL.createObjectURL(await res.blob());
 }
 
 /** Nombre del archivo según el servidor (Content-Disposition); `filename*` (UTF-8) tiene prioridad. */

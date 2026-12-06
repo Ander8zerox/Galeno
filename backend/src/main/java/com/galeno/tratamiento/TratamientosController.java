@@ -146,7 +146,7 @@ public class TratamientosController {
     public ResponseEntity<byte[]> presupuestoPdf(@PathVariable UUID id) {
         TratamientosService.Presupuesto pr = servicio.presupuesto(id);
         Paciente paciente = pacientes.get(pr.plan().getPacienteId());
-        var consultorio = identidad.consultorio(AuthUser.current().tenantId());
+        var consultorio = identidad.consultorioDelDocumento(AuthUser.current().tenantId(), pr.plan().getOdontologoId());
         byte[] contenido = pdf.render(PresupuestoPdf.html(pr, paciente, consultorio,
                 identidad.profesional(pr.plan().getOdontologoId())));
         String nombre = NombreArchivo.pdf("presupuesto", paciente.getApellidos(), paciente.getNombres(),

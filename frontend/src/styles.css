@@ -554,3 +554,7 @@ a.evento:hover { background: var(--primary-soft); box-shadow: var(--shadow-md); 
 /* Secciones plegables de la atención (signos vitales, revisión por sistemas, examen físico) */
 .plegable > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .plegable[open] > summary { margin-bottom: 8px; }
+
+/* Mi logo: vista previa del logo del profesional */
+.logo-profesional { min-height: 4rem; display: flex; align-items: center; }
+.logo-profesional img { max-height: 6rem; max-width: 16rem; object-fit: contain; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .5rem; background: #fff; }

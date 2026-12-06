@@ -26,11 +26,14 @@ public class IdentidadService implements SesionVerifier {
     private final AsignacionSecretarioRepository asignaciones;
     private final ConsultorioRepository consultorios;
     private final RecuperacionService recuperacion;
+    private final LogoProfesionalService logos;
     private final org.springframework.transaction.support.TransactionTemplate tx;
 
     IdentidadService(MembresiaRepository membresias, UsuarioRepository usuarios, PerfilMedicoRepository perfiles,
                      AsignacionSecretarioRepository asignaciones, ConsultorioRepository consultorios,
-                     RecuperacionService recuperacion, org.springframework.transaction.support.TransactionTemplate tx) {
+                     RecuperacionService recuperacion, org.springframework.transaction.support.TransactionTemplate tx,
+                     LogoProfesionalService logos) {
+        this.logos = logos;
         this.recuperacion = recuperacion;
         this.tx = tx;
         this.membresias = membresias;
@@ -100,6 +103,12 @@ public class IdentidadService implements SesionVerifier {
         return consultorios.findById(consultorioId)
                 .map(c -> new ConsultorioResumen(c.getId(), c.getNombre(), c.getNit(), ZoneId.of(c.getZonaHoraria())))
                 .orElseThrow();
+    }
+
+    /** El consultorio para el encabezado de un documento, con el logo del profesional que lo generó (si tiene). */
+    @Transactional(readOnly = true)
+    public ConsultorioResumen consultorioDelDocumento(UUID consultorioId, UUID profesionalUsuarioId) {
+        return consultorio(consultorioId).conLogo(logos.dataUri(profesionalUsuarioId));
     }
 
     /** Lo que ven los pacientes en los correos de sus citas, y si el consultorio los envía. */
@@ -212,7 +221,16 @@ public class IdentidadService implements SesionVerifier {
                                       boolean correosPacientes, ZoneId zona) {
     }
 
-    public record ConsultorioResumen(UUID id, String nombre, String nit, ZoneId zona) {
+    /** @param logo logo del profesional para el encabezado de un documento ({@code data:} URI); null: sin logo */
+    public record ConsultorioResumen(UUID id, String nombre, String nit, ZoneId zona, String logo) {
+
+        public ConsultorioResumen(UUID id, String nombre, String nit, ZoneId zona) {
+            this(id, nombre, nit, zona, null);
+        }
+
+        public ConsultorioResumen conLogo(String logo) {
+            return new ConsultorioResumen(id, nombre, nit, zona, logo);
+        }
     }
 
     public record Profesional(String nombre, String registroMedico, String especialidad) {

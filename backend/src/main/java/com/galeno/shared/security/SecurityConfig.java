@@ -118,6 +118,8 @@ public class SecurityConfig {
                                 .hasAuthority(Permiso.TRATAMIENTO_ACEPTAR.name())
                         .requestMatchers("/api/v1/tratamientos/**", "/api/v1/tratamientos")
                                 .hasAuthority(Permiso.TRATAMIENTO_REGISTRAR.name())
+                        // El logo va en los documentos clínicos que firma el profesional
+                        .requestMatchers("/api/v1/preferencias/logo").hasAuthority(Permiso.HISTORIA_REGISTRAR.name())
                         .requestMatchers("/api/v1/agenda/**").hasAuthority(Permiso.AGENDA_GESTIONAR.name())
                         .requestMatchers("/api/v1/preconsulta/**").hasAuthority(Permiso.PRECONSULTA_REGISTRAR.name())
                         // El estado lo ve cualquier miembro (para el aviso); lo demás, quien administra la suscripción

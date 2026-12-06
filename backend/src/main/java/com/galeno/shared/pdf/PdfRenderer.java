@@ -38,6 +38,8 @@ public class PdfRenderer {
             .small { font-size: 8.5pt; }
             .encabezado { width: 100%; border-bottom: 2px solid #0f6e8c; padding-bottom: 6px; margin-bottom: 10px; }
             .encabezado td { vertical-align: top; }
+            .encabezado td.logo { width: 1%; padding-right: 10px; vertical-align: middle; }
+            .encabezado td.logo img { max-height: 18mm; max-width: 45mm; }
             .derecha { text-align: right; }
             .caja { border: 1px solid #dde3ea; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
             table.datos { width: 100%; border-collapse: collapse; }
