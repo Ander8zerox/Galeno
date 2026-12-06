@@ -97,7 +97,7 @@ public class FormulacionController {
         Formula f = formulas.findById(id).orElseThrow(() -> ApiProblem.notFound("Fórmula no encontrada"));
         Paciente paciente = pacientes.get(f.getPacienteId());
         String diagnostico = f.getAtencionId() == null ? null : historia.diagnosticoPrincipal(f.getAtencionId()).orElse(null);
-        var consultorio = identidad.consultorio(AuthUser.current().tenantId());
+        var consultorio = identidad.consultorioDelDocumento(AuthUser.current().tenantId(), f.getMedicoId());
         byte[] contenido = pdf.render(FormulaPdf.html(f, paciente, consultorio, identidad.profesional(f.getMedicoId()),
                 diagnostico));
         String nombre = NombreArchivo.pdf("formula", paciente.getApellidos(), paciente.getNombres(), f.getFirmadaEn(),

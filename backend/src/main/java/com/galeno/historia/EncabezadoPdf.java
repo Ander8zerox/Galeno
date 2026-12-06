@@ -12,7 +12,10 @@ public final class EncabezadoPdf {
     }
 
     public static String html(ConsultorioResumen c, String titulo, String detalle) {
-        return "<table class=\"encabezado\"><tr><td><h1>" + esc(c.nombre()) + "</h1>"
+        // El logo es del profesional; el nombre y el NIT del consultorio siguen (identifican al prestador)
+        String logo = c.logo() == null ? ""
+                : "<td class=\"logo\"><img src=\"" + esc(c.logo()) + "\" alt=\"Logo\" /></td>";
+        return "<table class=\"encabezado\"><tr>" + logo + "<td><h1>" + esc(c.nombre()) + "</h1>"
                 + (c.nit() == null ? "" : "<span class=\"muted\">NIT " + esc(c.nit()) + "</span>")
                 + "</td><td class=\"derecha\"><strong>" + esc(titulo) + "</strong><br /><span class=\"muted\">"
                 + esc(detalle) + "</span></td></tr></table>";

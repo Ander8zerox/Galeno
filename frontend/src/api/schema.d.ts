@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/preferencias/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ver_1"];
+        put: operations["subir"];
+        post?: never;
+        delete: operations["quitar_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/preconsulta/citas/{citaId}": {
         parameters: {
             query?: never;
@@ -2587,7 +2603,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["ver_1"];
+        get: operations["ver_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5315,27 +5331,27 @@ export interface components {
             empty?: boolean;
             null?: boolean;
             float?: boolean;
+            number?: boolean;
             string?: boolean;
-            short?: boolean;
-            /** @deprecated */
-            textual?: boolean;
-            binary?: boolean;
-            long?: boolean;
             double?: boolean;
             object?: boolean;
+            /** @deprecated */
+            textual?: boolean;
+            int?: boolean;
+            long?: boolean;
             boolean?: boolean;
             pojo?: boolean;
-            int?: boolean;
-            number?: boolean;
+            short?: boolean;
+            binary?: boolean;
             floatingPointNumber?: boolean;
-            container?: boolean;
-            integralNumber?: boolean;
-            valueNode?: boolean;
-            bigDecimal?: boolean;
             /** @enum {string} */
             nodeType?: "ARRAY" | "BINARY" | "BOOLEAN" | "MISSING" | "NULL" | "NUMBER" | "OBJECT" | "POJO" | "STRING";
             bigInteger?: boolean;
+            valueNode?: boolean;
+            container?: boolean;
+            bigDecimal?: boolean;
             missingNode?: boolean;
+            integralNumber?: boolean;
             embeddedValue?: boolean;
         };
         MedicoAgenda: {
@@ -6128,6 +6144,70 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["Preferencias"];
                 };
+            };
+        };
+    };
+    ver_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+        };
+    };
+    subir: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    archivo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quitar_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10176,7 +10256,7 @@ export interface operations {
             };
         };
     };
-    ver_1: {
+    ver_2: {
         parameters: {
             query?: never;
             header?: never;

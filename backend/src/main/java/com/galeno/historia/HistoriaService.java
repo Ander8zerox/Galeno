@@ -415,7 +415,7 @@ public class HistoriaService {
         var doc = formatos.documento(atencionId, atencionFormatoId)
                 .orElseThrow(() -> ApiProblem.notFound("Este formato no tiene un documento para imprimir"));
         Paciente p = pacientes.get(a.getPacienteId());
-        var consultorio = identidad.consultorio(AuthUser.current().tenantId());
+        var consultorio = identidad.consultorioDelDocumento(AuthUser.current().tenantId(), a.getMedicoUsuarioId());
         auditar(a.getPacienteId(), Accion.IMPRIMIR_ATENCION, atencionId);
         byte[] contenido = pdf.render(FormatoPdf.html(a, p, consultorio, doc));
         String tipo = java.text.Normalizer.normalize(doc.nombre(), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
@@ -432,7 +432,7 @@ public class HistoriaService {
             throw ApiProblem.notFound("Esta atención no tiene órdenes médicas");
         }
         Paciente p = pacientes.get(a.getPacienteId());
-        var consultorio = identidad.consultorio(AuthUser.current().tenantId());
+        var consultorio = identidad.consultorioDelDocumento(AuthUser.current().tenantId(), a.getMedicoUsuarioId());
         auditar(a.getPacienteId(), Accion.IMPRIMIR_ATENCION, atencionId);
         StringBuilder t = new StringBuilder("<table class=\"grilla\"><tr><th>Tipo</th><th>CUPS</th><th>Se ordena</th><th>Cant.</th><th>Indicaciones</th></tr>");
         for (OrdenMedica o : a.getOrdenes()) {
@@ -455,7 +455,7 @@ public class HistoriaService {
     public Archivo pdfAtencion(UUID atencionId) {
         Atencion a = visible(atencionId);
         Paciente p = pacientes.get(a.getPacienteId());
-        var consultorio = identidad.consultorio(AuthUser.current().tenantId());
+        var consultorio = identidad.consultorioDelDocumento(AuthUser.current().tenantId(), a.getMedicoUsuarioId());
         auditar(a.getPacienteId(), Accion.IMPRIMIR_ATENCION, atencionId);
         byte[] contenido = pdf.render(AtencionPdf.html(a, p, consultorio, notas.findByAtencionIdOrderByCreadaEn(atencionId),
                 formatos.htmlPorAtencion(List.of(atencionId)).getOrDefault(atencionId, ""),
@@ -472,8 +472,10 @@ public class HistoriaService {
     public Archivo pdfHistoria(UUID pacienteId) {
         Paciente p = pacientes.get(pacienteId);
         AuthUser yo = AuthUser.current();
-        var consultorio = identidad.consultorio(yo.tenantId());
         List<Atencion> firmadas = atenciones.firmadas(pacienteId);
+        // Con el logo del profesional solo si todas las atenciones son suyas: la historia puede mezclar varios
+        var medicos = firmadas.stream().map(Atencion::getMedicoUsuarioId).distinct().toList();
+        var consultorio = identidad.consultorioDelDocumento(yo.tenantId(), medicos.size() == 1 ? medicos.getFirst() : null);
         var formatosHtml = formatos.htmlPorAtencion(firmadas.stream().map(Atencion::getId).toList());
         var meds = medicamentos.lineas(firmadas.stream().map(Atencion::getId).toList());
         List<HistoriaPdf.AtencionImpresa> lista = firmadas.stream()
